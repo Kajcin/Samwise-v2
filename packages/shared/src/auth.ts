@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** GET /api/me: the signed-in user. */
 export const meResponse = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   email: z.string(),
 });
 export type Me = z.infer<typeof meResponse>;

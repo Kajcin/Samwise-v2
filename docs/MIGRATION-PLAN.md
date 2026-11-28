@@ -96,9 +96,16 @@ don't pile up.
 Rewrite the SQL logic in TypeScript, using **the old SQL tests as the spec**: every
 assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or with the code.
 
-1. Garden: beds, adding and removing slots (`add_bed_slot`, `remove_bed_slot`, which
-   grow or shrink the box and update `gaps`), `delete_bed`, plantings and their integrity
-   rules (0003, 0018)
+1. **Garden (done):** `src/garden`. The bed shape (adding and removing slots, growing and
+   trimming the box) is pure functions in `shape.ts`; the service locks the bed, applies
+   the change and moves plantings in an order the one-plant-per-cell index accepts.
+   Endpoints: `/api/beds` (list, create), `/api/beds/:id` (read, rename, delete),
+   `/api/beds/:id/slots` (add; `DELETE .../slots/:row/:col` removes),
+   `/api/beds/:id/plantings` (list active, plant), `DELETE /api/plantings/:id` (take out).
+   Taking a plant out detaches its unfinished tasks and drops generated tasks left with
+   no plantings. Creating tasks waits for step 3: `syncPlantTasks` is a no-op until then.
+   Ports of the old tests 0001, 0003 and 0018. Beds are now limited to 1-20 rows and
+   columns at creation too (before, only the UI checked it).
 2. Plant catalog: plants, traits, season months, care rules, editing, `plant_deletion_check`
    and `delete_plant` (0010, 0015, 0016, 0017)
 3. Task generation: one-off and recurring rules, yearly and month-part rules, seasonal

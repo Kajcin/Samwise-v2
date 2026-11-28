@@ -16,6 +16,8 @@ import { authRoutes } from './auth/routes.js';
 import type { GoogleSignIn } from './auth/google.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
+import { DomainError } from './errors.js';
+import { gardenRoutes } from './garden/routes.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -46,6 +48,9 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.decorateRequest('user', null);
 
   app.setErrorHandler((err: FastifyError, request, reply) => {
+    if (err instanceof DomainError) {
+      return reply.code(err.status).send({ error: err.code, ...err.details });
+    }
     if (hasZodFastifySchemaValidationErrors(err)) {
       return reply.code(400).send({ error: 'invalid_request', issues: err.validation });
     }
@@ -74,14 +79,11 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
     }
   });
 
-  const auth = authRoutes({
-    db,
-    config,
-    google: deps.google ?? null,
-    now: deps.now ?? (() => new Date()),
-  });
+  const now = deps.now ?? (() => new Date());
+  const auth = authRoutes({ db, config, google: deps.google ?? null, now });
   app.decorate('requireUser', auth.requireUser);
   app.register(auth.plugin);
+  app.register(gardenRoutes({ db, now }));
 
   return app;
 }

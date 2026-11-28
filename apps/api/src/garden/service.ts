@@ -1,0 +1,303 @@
+// Beds and plantings. Every function is scoped to one user: another user's bed or
+// planting is "not found" (this replaces the old RLS policies).
+import type { Transaction } from 'kysely';
+import {
+  MAX_BED_SIZE,
+  type Bed,
+  type CreateBed,
+  type CreatePlanting,
+  type Planting,
+} from '@samwise/shared';
+import type { Db } from '../db/index.js';
+import type { Database } from '../db/schema.js';
+import { DomainError, isUniqueViolation, notFound } from '../errors.js';
+import { deleteTasksWithoutPlantings, detachPlantingFromOpenTasks } from '../tasks/links.js';
+import { syncPlantTasks } from '../tasks/sync.js';
+import { addSlot, hasSlot, removeSlot, type Position, type ShapeResult } from './shape.js';
+
+type Trx = Transaction<Database>;
+
+const BED_COLUMNS = ['id', 'name', 'rows', 'cols', 'gaps'] as const;
+const PLANTING_COLUMNS = [
+  'id',
+  'bed_id',
+  'cell_row',
+  'cell_col',
+  'plant_id',
+  'planted_date',
+  'status',
+] as const;
+
+// --- Beds -------------------------------------------------------------------------------
+
+export function listBeds(db: Db, userId: string): Promise<Bed[]> {
+  return db
+    .selectFrom('beds')
+    .select(BED_COLUMNS)
+    .where('user_id', '=', userId)
+    .orderBy('name')
+    .orderBy('id')
+    .execute();
+}
+
+export async function getBed(db: Db, userId: string, bedId: string): Promise<Bed> {
+  const bed = await db
+    .selectFrom('beds')
+    .select(BED_COLUMNS)
+    .where('id', '=', bedId)
+    .where('user_id', '=', userId)
+    .executeTakeFirst();
+  if (!bed) throw notFound();
+  return bed;
+}
+
+export function createBed(db: Db, userId: string, values: CreateBed): Promise<Bed> {
+  return db
+    .insertInto('beds')
+    .values({ user_id: userId, name: values.name, rows: values.rows, cols: values.cols })
+    .returning(BED_COLUMNS)
+    .executeTakeFirstOrThrow();
+}
+
+export async function renameBed(db: Db, userId: string, bedId: string, name: string) {
+  const bed = await db
+    .updateTable('beds')
+    .set({ name })
+    .where('id', '=', bedId)
+    .where('user_id', '=', userId)
+    .returning(BED_COLUMNS)
+    .executeTakeFirst();
+  if (!bed) throw notFound();
+  // calendar (phase 4): resync the events of tasks in this bed; their text names it.
+  return bed;
+}
+
+/**
+ * Deletes a bed without plants, with its past plantings. Generated tasks left without
+ * any planting go too (as with the old trigger), completed or not.
+ */
+export async function deleteBed(db: Db, userId: string, bedId: string): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    await lockBed(trx, userId, bedId);
+    const active = await trx
+      .selectFrom('plantings')
+      .select('id')
+      .where('bed_id', '=', bedId)
+      .where('status', '=', 'active')
+      .executeTakeFirst();
+    if (active) throw new DomainError(409, 'bed_not_empty');
+
+    const linked = await trx
+      .selectFrom('task_plantings')
+      .innerJoin('plantings', 'plantings.id', 'task_plantings.planting_id')
+      .select('task_plantings.task_id')
+      .where('plantings.bed_id', '=', bedId)
+      .execute();
+    await trx.deleteFrom('beds').where('id', '=', bedId).execute(); // plantings cascade
+    await deleteTasksWithoutPlantings(
+      trx,
+      linked.map((l) => l.task_id),
+    );
+  });
+}
+
+// --- Slots ------------------------------------------------------------------------------
+
+/** Adds a slot (see shape.addSlot); plantings move with the box. */
+export async function addBedSlot(
+  db: Db,
+  userId: string,
+  bedId: string,
+  row: number,
+  col: number,
+): Promise<Bed> {
+  return db.transaction().execute(async (trx) => {
+    const bed = await lockBed(trx, userId, bedId);
+    return applyShape(trx, bed, addSlot(bed, row, col));
+  });
+}
+
+/**
+ * Removes a slot (see shape.removeSlot). A plant in it is taken out (kept as history) and
+ * leaves its unfinished tasks; the rest of the plantings move with the box.
+ */
+export async function removeBedSlot(
+  db: Db,
+  userId: string,
+  bedId: string,
+  row: number,
+  col: number,
+  today: string,
+): Promise<Bed> {
+  return db.transaction().execute(async (trx) => {
+    const bed = await lockBed(trx, userId, bedId);
+    const result = removeSlot(bed, row, col);
+    if ('error' in result) throw new DomainError(409, result.error);
+
+    const planted = await trx
+      .selectFrom('plantings')
+      .select(['id', 'plant_id'])
+      .where('bed_id', '=', bedId)
+      .where('cell_row', '=', row)
+      .where('cell_col', '=', col)
+      .where('status', '=', 'active')
+      .executeTakeFirst();
+    if (planted) await takeOut(trx, userId, planted, today);
+    return applyShape(trx, bed, result);
+  });
+}
+
+async function lockBed(trx: Trx, userId: string, bedId: string): Promise<Bed> {
+  const bed = await trx
+    .selectFrom('beds')
+    .select(BED_COLUMNS)
+    .where('id', '=', bedId)
+    .where('user_id', '=', userId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!bed) throw notFound();
+  return bed;
+}
+
+async function applyShape(trx: Trx, bed: Bed, result: ShapeResult): Promise<Bed> {
+  if ('error' in result) {
+    const details = result.error === 'bed_too_large' ? { max: MAX_BED_SIZE } : {};
+    throw new DomainError(409, result.error, details);
+  }
+  const { shape, shift } = result;
+  if (shift[0] !== 0 || shift[1] !== 0) await shiftPlantings(trx, bed.id, shift);
+  return trx
+    .updateTable('beds')
+    .set({ rows: shape.rows, cols: shape.cols, gaps: JSON.stringify(shape.gaps) })
+    .where('id', '=', bed.id)
+    .returning(BED_COLUMNS)
+    .executeTakeFirstOrThrow();
+}
+
+/**
+ * Moves the bed's active plantings by `shift`, one by one in an order where none lands on
+ * a cell another still occupies (the one-plant-per-cell index is checked row by row).
+ */
+async function shiftPlantings(trx: Trx, bedId: string, [dr, dc]: Position): Promise<void> {
+  const plantings = await trx
+    .selectFrom('plantings')
+    .select(['id', 'cell_row', 'cell_col'])
+    .where('bed_id', '=', bedId)
+    .where('status', '=', 'active')
+    .execute();
+  plantings.sort(
+    (a, b) =>
+      b.cell_row * Math.sign(dr) - a.cell_row * Math.sign(dr) ||
+      b.cell_col * Math.sign(dc) - a.cell_col * Math.sign(dc),
+  );
+  for (const p of plantings) {
+    await trx
+      .updateTable('plantings')
+      .set({ cell_row: p.cell_row + dr, cell_col: p.cell_col + dc })
+      .where('id', '=', p.id)
+      .execute();
+  }
+  // calendar (phase 4): resync the events of these plantings' tasks; their text says where.
+}
+
+// --- Plantings --------------------------------------------------------------------------
+
+export async function listActivePlantings(
+  db: Db,
+  userId: string,
+  bedId: string,
+): Promise<Planting[]> {
+  await getBed(db, userId, bedId);
+  return db
+    .selectFrom('plantings')
+    .select(PLANTING_COLUMNS)
+    .where('bed_id', '=', bedId)
+    .where('status', '=', 'active')
+    .orderBy('cell_row')
+    .orderBy('cell_col')
+    .execute();
+}
+
+/**
+ * Plants a plant (built-in or the user's own) in a slot of the user's bed, and gives it
+ * its tasks. Port of the old trigger check_planting_integrity plus the task trigger.
+ */
+export async function createPlanting(
+  db: Db,
+  userId: string,
+  bedId: string,
+  values: CreatePlanting,
+  today: string,
+): Promise<Planting> {
+  return db.transaction().execute(async (trx) => {
+    const bed = await lockBed(trx, userId, bedId);
+    if (!hasSlot(bed, values.row, values.col)) throw new DomainError(400, 'not_a_slot');
+
+    const plant = await trx
+      .selectFrom('plants_catalog')
+      .select('id')
+      .where('id', '=', values.plant_id)
+      .where((eb) => eb.or([eb('user_id', 'is', null), eb('user_id', '=', userId)]))
+      .executeTakeFirst();
+    if (!plant) throw new DomainError(400, 'plant_not_found');
+
+    let planting: Planting;
+    try {
+      planting = await trx
+        .insertInto('plantings')
+        .values({
+          user_id: userId,
+          bed_id: bedId,
+          cell_row: values.row,
+          cell_col: values.col,
+          plant_id: values.plant_id,
+          planted_date: values.planted_date,
+        })
+        .returning(PLANTING_COLUMNS)
+        .executeTakeFirstOrThrow();
+    } catch (err) {
+      if (isUniqueViolation(err, 'plantings_one_active_per_cell')) {
+        throw new DomainError(409, 'cell_occupied');
+      }
+      throw err;
+    }
+    await syncPlantTasks(trx, userId, values.plant_id, { today, prune: true });
+    return planting;
+  });
+}
+
+/** Takes a planting out of its bed. The row stays (status 'removed') as history. */
+export async function removePlanting(
+  db: Db,
+  userId: string,
+  plantingId: string,
+  today: string,
+): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    const planting = await trx
+      .selectFrom('plantings')
+      .select(['id', 'plant_id', 'status'])
+      .where('id', '=', plantingId)
+      .where('user_id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!planting) throw notFound();
+    if (planting.status === 'removed') return;
+    await takeOut(trx, userId, planting, today);
+  });
+}
+
+async function takeOut(
+  trx: Trx,
+  userId: string,
+  planting: { id: string; plant_id: string },
+  today: string,
+): Promise<void> {
+  await trx
+    .updateTable('plantings')
+    .set({ status: 'removed' })
+    .where('id', '=', planting.id)
+    .execute();
+  await detachPlantingFromOpenTasks(trx, planting.id);
+  await syncPlantTasks(trx, userId, planting.plant_id, { today, prune: true });
+}

@@ -17,6 +17,21 @@ up to date when a phase is done or a decision changes.
 - UI: same look as the old app, Bootstrap 5.3 CSS-only. Follow `docs/DESIGN.md` once it
   is ported (phase 5); until then, follow `../Samwise/docs/DESIGN.md`.
 
+## API conventions
+
+- One folder per area in `apps/api/src` (`garden/`, ...). Its `service.ts` does the work,
+  each function taking the db and the user's id first; its `routes.ts` is a Fastify plugin
+  that adds `app.requireUser` and validates with the zod schemas from `packages/shared`.
+- JSON field names are the database's snake_case, as in the old app's types.
+- Ids are `z.guid()`, never `z.uuid()`: the built-in plants' ids
+  (`a0000000-...-000000000001`) aren't RFC version-4 UUIDs, and Zod 4's `uuid()` rejects them.
+- A refused request: throw `DomainError(status, code, details)` from the service; the
+  response is `{ error: code, ...details }`. Another user's row is a plain 404.
+- Work that spans several writes runs in one `db.transaction()`. Kysely can't nest them, so
+  helpers that run inside one take a `Transaction`.
+- "Today" is `utcToday(now())`, with `now` injected so tests control the clock.
+- `// calendar (phase 4): ...` marks where a change must resync Google Calendar events.
+
 ## Data safety
 
 - **Never write to the old Samwise database** (`127.0.0.1:54322`). It holds the owner's

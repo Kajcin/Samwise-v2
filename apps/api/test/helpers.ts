@@ -1,5 +1,6 @@
 import { buildApp, type AppDeps } from '../src/app.js';
 import { hashPassword } from '../src/auth/passwords.js';
+import { createSession, SESSION_COOKIE } from '../src/auth/sessions.js';
 import { loadConfig, type Config } from '../src/config.js';
 import type { Db } from '../src/db/index.js';
 import { TEST_DATABASE_URL } from './db.js';
@@ -51,6 +52,16 @@ export async function createUser(
     })
     .returning(['id', 'email'])
     .executeTakeFirstOrThrow();
+}
+
+/**
+ * A user with a session: pass `cookies` to `inject()` to act as them. `now` must match the
+ * test app's clock, or the session may count as expired.
+ */
+export async function signedInUser(db: Db, email: string, now = new Date()) {
+  const user = await createUser(db, { email });
+  const { token } = await createSession(db, user.id, now);
+  return { ...user, cookies: { [SESSION_COOKIE]: token } };
 }
 
 /** The value of a Set-Cookie from an `inject()` response. */

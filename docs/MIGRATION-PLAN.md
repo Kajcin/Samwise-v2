@@ -15,7 +15,7 @@ until cutover; this repo replaces it piece by piece.
 | Tests          | Vitest everywhere. API integration tests run against the `samwise_test` database, never the dev one.                                                                                                                |
 | Production     | Self-hosted at home, machine not chosen yet: a portable `docker-compose` (Postgres, API, web behind a reverse proxy) plus a Cloudflare Tunnel for public HTTPS. Must stay free.                                     |
 | Data           | A one-off, read-only migration script copies the real data out of the old local Supabase DB, including photos.                                                                                                      |
-| GitHub         | A new GitHub repository once the migration is done (the last phase).                                                                                                                                                |
+| GitHub         | Public repository [Kajcin/Samwise-v2](https://github.com/Kajcin/Samwise-v2), with CI on every push                                                                                                                  |
 
 ## What replaces what
 
@@ -41,7 +41,7 @@ Each phase ends with green tests, a clean build and a commit.
 
 Workspace, dev Postgres in Docker (port 55432, databases `samwise` and `samwise_test`),
 Fastify app with `/api/health`, the SQL migration runner, the Vue app with the Samwise theme
-and i18n, and CI.
+and i18n, CI, and the GitHub repository.
 
 ### Phase 1: schema
 
@@ -98,7 +98,7 @@ A production compose file (Postgres, API, web served by Caddy, Cloudflare Tunnel
 OAuth redirect URIs for the new domain, and **nightly `pg_dump` backups**. The old setup
 had no backup at all. Pick the machine.
 
-### Phase 8: cutover and GitHub
+### Phase 8: cutover
 
-Final data import, switch Google redirect URIs, retire the old app. Create the new GitHub
-repository, push, and check that CI goes green.
+Final data import, switch Google redirect URIs, retire the old app (archive the old
+GitHub repository, linking to Samwise-v2).

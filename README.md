@@ -37,3 +37,12 @@ pnpm typecheck
 pnpm test        # needs the database running (pnpm db:up)
 pnpm build
 ```
+
+`pnpm test` empties `samwise_test` and applies the migrations before the API tests run.
+It never touches `samwise`, and refuses any database whose name doesn't end in `_test`.
+
+## Database changes
+
+Add a new file to `apps/api/migrations` (`NNNN_what.sql`), update the types in
+`apps/api/src/db/schema.ts` to match, and run `pnpm migrate`. Never edit a migration
+that has already been applied to a database holding real data.

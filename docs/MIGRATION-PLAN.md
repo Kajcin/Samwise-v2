@@ -43,14 +43,23 @@ Workspace, dev Postgres in Docker (port 55432, databases `samwise` and `samwise_
 Fastify app with `/api/health`, the SQL migration runner, the Vue app with the Samwise theme
 and i18n, CI, and the GitHub repository.
 
-### Phase 1: schema
+### Phase 1: schema (done)
 
-The **final** shape of the old schema after all 23 migrations, rewritten as a fresh
-`0001_schema.sql` (no history replay): `users`, `plants_catalog`, `care_rules`, `beds`,
-`bed_slots`, `plantings`, `tasks`, `plant_photos`, `user_preferences`,
-`calendar_connections`, `plant_lookup_cache`, ..., with every check constraint, unique
-index and FK. Seed the built-in plant catalog (old `0002` and later seed updates).
-Kysely table types in `src/db/schema.ts`. Port `0002_seed_catalog.test.sql`.
+`0001_schema.sql` is the old schema as it stood after all 23 migrations, taken from a
+schema-only dump of the old database: `plants_catalog`, `care_rules`, `beds` (gaps as a
+jsonb list of `[row, col]`), `plantings`, `tasks`, `task_plantings`, `plant_photos`,
+`user_preferences`, `calendar_credentials`, `plant_lookup_cache`, plus a new `users`
+table. Table, column and constraint names are unchanged, and a diff against the old
+database shows every column, default, check, FK and index matching. The only differences
+are `users`, the dropped `auth.uid()` default and new indexes on filtered foreign keys.
+`0002_seed_catalog.sql` holds the 8 built-in plants (ids kept) and their 22 care rules,
+identical to the old database. Kysely types are in `src/db/schema.ts`. The test setup
+resets `samwise_test` (and refuses any database not named `*_test`) and applies the
+migrations before each run.
+
+Left for phase 3: the old database's 17 triggers and their functions (task generation,
+rule and season changes updating tasks, planting integrity, keeping one main photo,
+normalizing month lists, calendar resync on renames and moves).
 
 ### Phase 2: auth
 
@@ -62,8 +71,9 @@ Users keep their Google `sub`, so migrated accounts sign in to their own data.
 Rewrite the SQL logic in TypeScript, using **the old SQL tests as the spec**: every
 assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or with the code.
 
-1. Garden: beds, slots (`add_bed_slot`, `remove_bed_slot`), `delete_bed`, plantings and
-   their integrity rules (0003, 0018)
+1. Garden: beds, adding and removing slots (`add_bed_slot`, `remove_bed_slot`, which
+   grow or shrink the box and update `gaps`), `delete_bed`, plantings and their integrity
+   rules (0003, 0018)
 2. Plant catalog: plants, traits, season months, care rules, editing, `plant_deletion_check`
    and `delete_plant` (0010, 0015, 0016, 0017)
 3. Task generation: one-off and recurring rules, yearly and month-part rules, seasonal
@@ -87,10 +97,15 @@ Port the component and service specs to Vitest. Check every screen at 1280 px an
 ### Phase 6: data migration
 
 `scripts/import-from-supabase`: connects **read-only** to the old local DB
-(`postgres://postgres:postgres@127.0.0.1:54322/postgres`), maps `auth.users` +
-`auth.identities` (Google `sub`) to `users`, copies every table with its ids, and downloads
-photo files from Supabase Storage. Re-runnable into an empty DB; prints counts to compare.
-Never writes to the old DB.
+(`postgres://postgres:postgres@127.0.0.1:54322/postgres`), copies `auth.users` into
+`users` (same ids, bcrypt `encrypted_password` into `password_hash`, so the dev password
+keeps working), copies every table with its ids, and downloads photo files from Supabase
+Storage. Re-runnable into an empty DB; prints counts to compare. Never writes to the old DB.
+
+**To decide here:** the old database has two password accounts, `dev@samwise.local`
+(most of the data) and `preview@samwise.local`, and no Google identities. Signing in
+with Google in production needs a link from one of them to the owner's Google account,
+e.g. setting `email` to the Google address so the first Google sign-in claims it.
 
 ### Phase 7: production
 

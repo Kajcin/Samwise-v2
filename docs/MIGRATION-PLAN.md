@@ -61,10 +61,35 @@ Left for phase 3: the old database's 17 triggers and their functions (task gener
 rule and season changes updating tasks, planting integrity, keeping one main photo,
 normalizing month lists, calendar resync on renames and moves).
 
-### Phase 2: auth
+### Phase 2: auth (done)
 
-Google sign-in, sessions, sign-out, `/api/me`, dev password login, a `requireUser` hook.
-Users keep their Google `sub`, so migrated accounts sign in to their own data.
+`apps/api/src/auth`:
+
+- **Google sign-in** (`/api/auth/google` → Google → `/api/auth/google/callback`): the
+  authorization code flow with PKCE (S256) and a `state` check. The state and code verifier
+  ride in a signed, httpOnly cookie that lasts 10 minutes and is cleared on the callback. The
+  account is found by Google `sub`, or else by verified email (this links imported
+  accounts on their first sign-in), or else created, if `SIGNUP_ALLOWED_EMAILS` allows it.
+  Failures go back to `/login?error=<code>` (codes in `packages/shared/src/auth.ts`).
+- **Sessions:** a random 32-byte token in the `samwise_session` cookie (httpOnly,
+  SameSite=Lax, Secure in production); the `sessions` table stores only its SHA-256.
+  30 days, renewed when used with less than 15 days left; expired ones are deleted when
+  seen.
+- **Development password login** (`POST /api/auth/password`, bcrypt, the same hashes as
+  Supabase): on by default in development, refused by the config in production.
+  `pnpm dev:user` creates or resets the account and refuses non-local databases.
+- `GET /api/me`, `POST /api/auth/logout`, and `app.requireUser`, the pre-handler that every
+  route with user data uses (it sets `request.user`).
+- State-changing requests that carry an `Origin` header must come from `APP_ORIGIN`
+  (in addition to SameSite=Lax).
+- Request and response schemas are zod (`fastify-type-provider-zod`), shared from
+  `packages/shared`; invalid requests get `400 {error: 'invalid_request'}`.
+
+The placeholder home page shows who's signed in, with a Google sign-in link and sign-out.
+The real login screen is phase 5.
+
+Later: purge expired sessions in the nightly job (phase 3), so ones never used again
+don't pile up.
 
 ### Phase 3: domain services (the big one)
 

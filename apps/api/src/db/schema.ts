@@ -35,6 +35,14 @@ export interface UsersTable {
   created_at: Generated<Timestamp>;
 }
 
+export interface SessionsTable {
+  /** Hex SHA-256 of the session cookie's token. */
+  id: string;
+  user_id: string;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+}
+
 export interface PlantsCatalogTable {
   id: Generated<string>;
   /** Null for the built-in plants. */
@@ -150,6 +158,7 @@ export interface PlantLookupCacheTable {
 
 export interface Database {
   users: UsersTable;
+  sessions: SessionsTable;
   plants_catalog: PlantsCatalogTable;
   care_rules: CareRulesTable;
   beds: BedsTable;

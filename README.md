@@ -22,13 +22,32 @@ Prerequisites: Node.js 24, Docker Desktop, and pnpm (`corepack enable pnpm`, sin
 ```bash
 pnpm install
 pnpm db:up                                   # Postgres on 127.0.0.1:55432
-cp apps/api/.env.example apps/api/.env
+cp apps/api/.env.example apps/api/.env       # then set SESSION_SECRET (openssl rand -hex 32)
 pnpm migrate
+pnpm dev:user                                # dev@samwise.local / samwise-dev
 pnpm dev                                     # API on :3000, web on http://localhost:5173
 ```
 
 The first `pnpm db:up` creates two databases: `samwise` for development and
 `samwise_test` for the automated tests.
+
+### Signing in
+
+- **Password login** (development only): `pnpm dev:user` creates `dev@samwise.local` with
+  the password `samwise-dev`, or resets its password; `pnpm dev:user <email> <password>`
+  for another account. It's off in production.
+- **Google sign-in:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.env`
+  (the OAuth client from the old app's README, "Google Cloud project"), and add these
+  **Authorized redirect URIs** to that client in the Google Cloud console:
+
+  | URI                                              | Purpose           |
+  | ------------------------------------------------ | ----------------- |
+  | `http://localhost:5173/api/auth/google/callback` | Local development |
+  | `https://<your-domain>/api/auth/google/callback` | Production        |
+
+  A Google account whose verified email matches an existing account (e.g. an imported
+  one) is linked to it on its first sign-in. Set `SIGNUP_ALLOWED_EMAILS` to limit who can
+  create a new account.
 
 ## Checks
 

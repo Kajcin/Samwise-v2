@@ -1,24 +1,87 @@
-import Fastify, { type FastifyServerOptions } from 'fastify';
+import cookie from '@fastify/cookie';
+import Fastify, {
+  type FastifyError,
+  type FastifyReply,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { sql } from 'kysely';
 import type { HealthResponse } from '@samwise/shared';
+import { authRoutes } from './auth/routes.js';
+import type { GoogleSignIn } from './auth/google.js';
+import type { Config } from './config.js';
 import type { Db } from './db/index.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Pre-handler for routes with user data: 401 without a valid session, else sets `request.user`. */
+    requireUser: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}
 
 export interface AppDeps {
   db: Db;
+  config: Config;
+  /** Google sign-in; null when GOOGLE_CLIENT_ID/SECRET aren't set. */
+  google?: GoogleSignIn | null;
+  /** The clock, replaceable in tests. */
+  now?: () => Date;
 }
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Builds the Fastify app without listening, so tests can call it with `app.inject()`. */
 export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   const app = Fastify(options);
+  const { db, config } = deps;
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.register(cookie, { secret: config.SESSION_SECRET });
+  app.decorateRequest('user', null);
+
+  app.setErrorHandler((err: FastifyError, request, reply) => {
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      return reply.code(400).send({ error: 'invalid_request', issues: err.validation });
+    }
+    request.log.error({ err }, 'request failed');
+    const status = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
+    return reply.code(status).send({ error: status === 500 ? 'internal_error' : err.code });
+  });
+
+  // Session cookies are SameSite=Lax, which already keeps other sites from sending them
+  // with a POST. As a second layer, a state-changing request that names its origin must
+  // come from the web app.
+  app.addHook('onRequest', async (request, reply) => {
+    if (SAFE_METHODS.has(request.method)) return;
+    const origin = request.headers.origin;
+    if (origin !== undefined && origin !== config.APP_ORIGIN) {
+      return reply.code(403).send({ error: 'forbidden_origin' });
+    }
+  });
 
   app.get('/api/health', async (): Promise<HealthResponse> => {
     try {
-      await sql`select 1`.execute(deps.db);
+      await sql`select 1`.execute(db);
       return { status: 'ok', database: 'ok' };
     } catch {
       return { status: 'ok', database: 'unavailable' };
     }
   });
+
+  const auth = authRoutes({
+    db,
+    config,
+    google: deps.google ?? null,
+    now: deps.now ?? (() => new Date()),
+  });
+  app.decorate('requireUser', auth.requireUser);
+  app.register(auth.plugin);
 
   return app;
 }

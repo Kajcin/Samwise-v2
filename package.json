@@ -15,7 +15,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "dev:user": "pnpm --filter @samwise/api dev:user"
   },
   "devDependencies": {
     "prettier": "^3.10.1",

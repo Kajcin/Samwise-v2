@@ -65,6 +65,19 @@ describe('built-in plant catalog', () => {
     });
   });
 
+  // Old test 0009 step 1.
+  it('gives every built-in plant Czech texts, and rule notes in both languages or neither', async () => {
+    const missing = await db
+      .selectFrom('plants_catalog')
+      .select('id')
+      .where('user_id', 'is', null)
+      .where((eb) => eb.or([eb('name_cs', 'is', null), eb('notes_cs', 'is', null)]))
+      .execute();
+    expect(missing).toEqual([]);
+    const rules = await db.selectFrom('care_rules').select(['notes', 'notes_cs']).execute();
+    expect(rules.every((r) => (r.notes === null) === (r.notes_cs === null))).toBe(true);
+  });
+
   // Old tests 0015 step 4 and 0016 step 4.
   it('gives every built-in plant its traits and a season', async () => {
     const plants = await db

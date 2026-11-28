@@ -1,7 +1,11 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { buildApp, type AppDeps } from '../src/app.js';
 import { hashPassword } from '../src/auth/passwords.js';
 import { createSession, SESSION_COOKIE } from '../src/auth/sessions.js';
 import { loadConfig, type Config } from '../src/config.js';
+import { diskPhotoStorage } from '../src/photos/storage.js';
 import type { Db } from '../src/db/index.js';
 import { TEST_DATABASE_URL } from './db.js';
 
@@ -18,8 +22,13 @@ export function testConfig(env: Record<string, string> = {}): Config {
   });
 }
 
+/** A photo folder of its own under the system's temp folder, so tests never touch real photos. */
+export function tempPhotoDir(): string {
+  return mkdtempSync(path.join(tmpdir(), 'samwise-photos-'));
+}
+
 export function buildTestApp(deps: Partial<AppDeps> & { db: Db }) {
-  return buildApp({ config: testConfig(), ...deps });
+  return buildApp({ config: testConfig(), photos: diskPhotoStorage(tempPhotoDir()), ...deps });
 }
 
 /**

@@ -91,10 +91,11 @@ The real login screen is phase 5.
 Later: purge expired sessions in the nightly job (phase 3), so ones never used again
 don't pile up.
 
-### Phase 3: domain services (the big one)
+### Phase 3: domain services (done)
 
-Rewrite the SQL logic in TypeScript, using **the old SQL tests as the spec**: every
-assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or with the code.
+The SQL logic rewritten in TypeScript, using **the old SQL tests as the spec**: every
+assertion in `supabase/tests/sql/*.test.sql` (except the calendar parts, phase 4) is now a
+Vitest test.
 
 1. **Garden (done):** `src/garden`. The bed shape (adding and removing slots, growing and
    trimming the box) is pure functions in `shape.ts`; the service locks the bed, applies
@@ -103,7 +104,7 @@ assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or wit
    `/api/beds/:id/slots` (add; `DELETE .../slots/:row/:col` removes),
    `/api/beds/:id/plantings` (list active, plant), `DELETE /api/plantings/:id` (take out).
    Taking a plant out detaches its unfinished tasks and drops generated tasks left with
-   no plantings. Creating tasks waits for step 3: `syncPlantTasks` is a no-op until then.
+   no plantings; planting and taking out call `syncPlantTasks`.
    Ports of the old tests 0001, 0003 and 0018. Beds are now limited to 1-20 rows and
    columns at creation too (before, only the UI checked it).
 2. **Plant catalog (done):** `src/catalog`. `/api/plants` (built-in and own, by name;
@@ -114,8 +115,8 @@ assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or wit
    read-only (403 `read_only`). Edits are validated against the merged plant, so "shrubs and
    trees have no life cycle" holds across partial changes. Months are stored sorted without
    repeats (the old normalize triggers). Rule changes, and season changes of a plant with a
-   seasonal rule, call `syncPlantTasks`. Deleting returns the plant's upload paths, which
-   step 4 deletes from storage. Ports of the old tests 0010, 0015, 0016 and 0017.
+   seasonal rule, call `syncPlantTasks`. Deleting a plant also deletes its uploaded photo
+   files (after the commit). Ports of the old tests 0010, 0015, 0016 and 0017.
 3. **Task generation (done):** `src/tasks`. `periods.ts` is the pure date logic (one-off
    tasks; repeating all year, 90 days ahead; repeating within months or a season,
    restarting on each season's 1st, a year ahead; yearly for a month or its early/late
@@ -130,13 +131,33 @@ assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or wit
    0019-0023. The old test 0012 would have failed on the 1st of a month (a year ahead from
    the 1st ends just before the month comes round again); the behaviour is kept, and the
    tests use a mid-month date.
-4. Photos: upload, links, Wikimedia, main photo (0014)
-5. Preferences and languages (0009)
+4. **Photos (done):** `src/photos`. Files on disk under `PHOTO_DIR` (a Docker volume in
+   production), in the old layout `<user>/<plant>/<id>.<ext>`, so imported files keep
+   their paths. `POST /api/plants/:id/photos/upload` takes the image bytes as the body
+   (JPEG, PNG or WebP by their first bytes, at most 5 MB; the browser still shrinks them);
+   `POST /api/plants/:id/photos` adds a link or a Wikimedia picture with its credit;
+   `GET /api/plants/:id/photos` (main first, then newest), `GET /api/photos/main`,
+   `PUT /api/photos/:id/main`, `DELETE /api/photos/:id` (an upload's file too).
+   `GET /api/photos/:id/file` serves an upload to its owner only, replacing Supabase's
+   signed URLs (`display_url` says where to show each photo from). One main photo per
+   user and plant: the first becomes it, a deleted main passes to the newest. Port of the
+   old test 0014.
+5. **Preferences (done):** `src/preferences`. `GET /api/preferences` (`language`, null until
+   saved) and `PUT /api/preferences {language, only_if_unset}`; the first sign-in saves the
+   browser's language with `only_if_unset`. Port of the old test 0009.
 
 ### Phase 4: integrations
 
 Plant lookup (Wikidata/Wikipedia, with the cache), the Google Calendar connection
 (connect, disconnect, status) and sync through the outbox. Port the Deno tests.
+
+Where a change must reach Google Calendar (each marked `// calendar (phase 4)` in the code):
+
+- tasks added, deleted or whose plantings changed (`tasks/sync.ts`), a task completed or
+  not (`tasks/service.ts`), a manual task added
+- a plant deleted with its tasks; a plant renamed (`catalog/service.ts`)
+- a bed renamed, plantings moved by a slot change (`garden/service.ts`): event texts say where
+- the language changed (`preferences/routes.ts`): event titles
 
 ### Phase 5: frontend
 

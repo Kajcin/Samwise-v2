@@ -13,6 +13,9 @@ type Timestamp = ColumnType<Date, Date | string, Date | string>;
 /** A jsonb column with a default: optional on insert. (`Generated<JSONColumnType<T>>` breaks.) */
 type JsonWithDefault<T> = ColumnType<T, string | undefined, string>;
 
+/** A timestamptz column with a default (now()): optional on insert. */
+type TimestampWithDefault = ColumnType<Date, Date | string | undefined, Date | string>;
+
 export type Month = number; // 1-12
 
 export type TaskType =
@@ -32,14 +35,14 @@ export interface UsersTable {
   email: string;
   google_sub: string | null;
   password_hash: string | null;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampWithDefault;
 }
 
 export interface SessionsTable {
   /** Hex SHA-256 of the session cookie's token. */
   id: string;
   user_id: string;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampWithDefault;
   expires_at: Timestamp;
 }
 
@@ -132,7 +135,7 @@ export interface PlantPhotosTable {
   url: string | null;
   attribution: JSONColumnType<PhotoAttribution> | null;
   is_main: Generated<boolean>;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampWithDefault;
 }
 
 export interface UserPreferencesTable {
@@ -153,7 +156,7 @@ export interface PlantLookupCacheTable {
   key: string;
   /** The lookup's candidate plants; their shape is defined by the plant lookup (phase 4). */
   candidates: JSONColumnType<unknown[]>;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampWithDefault;
 }
 
 export interface Database {

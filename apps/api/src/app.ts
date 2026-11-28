@@ -19,6 +19,9 @@ import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { DomainError } from './errors.js';
 import { gardenRoutes } from './garden/routes.js';
+import { photoRoutes } from './photos/routes.js';
+import { diskPhotoStorage, type PhotoStorage } from './photos/storage.js';
+import { preferenceRoutes } from './preferences/routes.js';
 import { taskRoutes } from './tasks/routes.js';
 
 declare module 'fastify' {
@@ -35,7 +38,16 @@ export interface AppDeps {
   google?: GoogleSignIn | null;
   /** The clock, replaceable in tests. */
   now?: () => Date;
+  /** Where uploaded photos go; defaults to a folder on disk (PHOTO_DIR). */
+  photos?: PhotoStorage;
 }
+
+/** Client errors Fastify itself raises, as the app's error codes. */
+const FASTIFY_ERRORS: Record<number, string> = {
+  404: 'not_found',
+  413: 'too_large',
+  415: 'unsupported_media_type',
+};
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -56,9 +68,10 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
     if (hasZodFastifySchemaValidationErrors(err)) {
       return reply.code(400).send({ error: 'invalid_request', issues: err.validation });
     }
-    request.log.error({ err }, 'request failed');
     const status = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
-    return reply.code(status).send({ error: status === 500 ? 'internal_error' : err.code });
+    if (status === 500) request.log.error({ err }, 'request failed');
+    const code = status === 500 ? 'internal_error' : (FASTIFY_ERRORS[status] ?? err.code);
+    return reply.code(status).send({ error: code });
   });
 
   // Session cookies are SameSite=Lax, which already keeps other sites from sending them
@@ -86,8 +99,11 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.decorate('requireUser', auth.requireUser);
   app.register(auth.plugin);
   app.register(gardenRoutes({ db, now }));
-  app.register(catalogRoutes({ db, now }));
+  const photos = deps.photos ?? diskPhotoStorage(config.PHOTO_DIR);
+  app.register(catalogRoutes({ db, now, photos }));
   app.register(taskRoutes({ db, now }));
+  app.register(photoRoutes({ db, storage: photos }));
+  app.register(preferenceRoutes({ db }));
 
   return app;
 }

@@ -30,6 +30,9 @@ const envSchema = z
     PASSWORD_LOGIN: z.stringbool().optional(),
     /** Comma-separated emails that may create a new account with Google. Empty: anyone may. */
     SIGNUP_ALLOWED_EMAILS: optional,
+
+    /** Folder for uploaded plant photos (relative to the working directory, or absolute). */
+    PHOTO_DIR: z.string().default('storage/photos'),
   })
   .transform((env) => ({
     ...env,

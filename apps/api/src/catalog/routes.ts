@@ -12,13 +12,14 @@ import {
 } from '@samwise/shared';
 import { utcToday } from '../dates.js';
 import type { Db } from '../db/index.js';
+import type { PhotoStorage } from '../photos/storage.js';
 import * as catalog from './service.js';
 
 const plantParams = z.object({ plantId: z.guid() });
 const ruleParams = z.object({ ruleId: z.guid() });
 
-export function catalogRoutes(deps: { db: Db; now: () => Date }) {
-  const { db, now } = deps;
+export function catalogRoutes(deps: { db: Db; now: () => Date; photos: PhotoStorage }) {
+  const { db, now, photos } = deps;
 
   return async function plugin(app: FastifyInstance) {
     const api = app.withTypeProvider<ZodTypeProvider>();
@@ -76,8 +77,8 @@ export function catalogRoutes(deps: { db: Db; now: () => Date }) {
       '/api/plants/:plantId',
       { schema: { params: plantParams } },
       async (request, reply) => {
-        await catalog.deletePlant(db, userId(request), request.params.plantId);
-        // photos (phase 3, step 4): delete the returned upload files from photo storage.
+        const uploads = await catalog.deletePlant(db, userId(request), request.params.plantId);
+        await photos.remove(uploads); // after the commit: the rows are gone, now the files
         return reply.code(204).send();
       },
     );

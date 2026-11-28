@@ -1,0 +1,24 @@
+{
+  "name": "samwise",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "dev": "pnpm --parallel --filter @samwise/api --filter @samwise/web dev",
+    "dev:api": "pnpm --filter @samwise/api dev",
+    "dev:web": "pnpm --filter @samwise/web dev",
+    "migrate": "pnpm --filter @samwise/api migrate",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,273 @@
+// Samwise theme: Bootstrap 5.3 with garden greens instead of Bootstrap blue.
+// Variables must come before the Bootstrap import to take effect.
+
+$green-700: #2f5a1b; // the original nav link colour
+$green-600: #3b6e22; // white text on it passes WCAG AA (about 6:1)
+$green-50: #f4f7ec; // the original nav background
+
+$primary: $green-600;
+// Grenze Gotisch (OFL), a modern blackletter, bundled from @fontsource (angular.json
+// styles, weight 500 only), for the name only.
+$wordmark-font: 'Grenze Gotisch', Georgia, serif;
+$wordmark-weight: 500;
+$link-color: $green-700;
+$link-hover-color: darken($green-700, 8%);
+$body-bg: #fbfcf8;
+$border-radius: 0.5rem;
+$border-radius-lg: 0.75rem;
+
+// Only the parts Samwise uses (the full bundle is ~230 kB of CSS). Order as in
+// bootstrap/scss/bootstrap.scss; add a module here before using its classes.
+@import 'bootstrap/scss/functions';
+@import 'bootstrap/scss/variables';
+@import 'bootstrap/scss/variables-dark';
+@import 'bootstrap/scss/maps';
+@import 'bootstrap/scss/mixins';
+@import 'bootstrap/scss/utilities';
+
+@import 'bootstrap/scss/root';
+@import 'bootstrap/scss/reboot';
+@import 'bootstrap/scss/type';
+@import 'bootstrap/scss/containers';
+@import 'bootstrap/scss/grid';
+@import 'bootstrap/scss/tables';
+@import 'bootstrap/scss/forms';
+@import 'bootstrap/scss/buttons';
+@import 'bootstrap/scss/button-group';
+@import 'bootstrap/scss/transitions';
+@import 'bootstrap/scss/nav';
+@import 'bootstrap/scss/navbar';
+@import 'bootstrap/scss/card';
+@import 'bootstrap/scss/badge';
+@import 'bootstrap/scss/alert';
+@import 'bootstrap/scss/progress';
+@import 'bootstrap/scss/list-group';
+@import 'bootstrap/scss/close';
+@import 'bootstrap/scss/modal';
+@import 'bootstrap/scss/spinners';
+@import 'bootstrap/scss/helpers';
+@import 'bootstrap/scss/utilities/api';
+
+// --- App-wide additions -------------------------------------------------------
+
+.app-navbar {
+  background: $green-50;
+  border-bottom: 1px solid #c8d5b0;
+
+  .navbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: $green-700;
+    font-family: $wordmark-font;
+    font-weight: $wordmark-weight;
+    // As tall as the root drawing beside it (32 px of the 34 px logo): the word's
+    // letters span 0.69 em. The tight line height keeps the navbar from growing.
+    font-size: 2.875rem;
+    line-height: 0.8;
+
+    // The letters sit 2 px below the centre of their line box: lower the root to match.
+    .brand-logo {
+      position: relative;
+      top: 2px;
+    }
+  }
+
+  // Optical centring, where the links share the line with the name: the eye reads the
+  // name by its small letters (amwise), which sit low under the tall S. Raise the name
+  // and lower the links a little, so both run along one centre line.
+  @include media-breakpoint-up(md) {
+    .navbar-brand {
+      position: relative;
+      top: -3px;
+    }
+    .navbar-collapse {
+      position: relative;
+      top: 3px;
+    }
+  }
+}
+
+// The name next to the logo, in the logo's medieval hand (public/logo.svg).
+.wordmark {
+  color: $green-700;
+  font-family: $wordmark-font;
+  font-weight: $wordmark-weight;
+}
+
+// Page titles a bit smaller than Bootstrap's default h1 on phones.
+main h1 {
+  font-size: calc(1.4rem + 1vw);
+  @include media-breakpoint-up(lg) {
+    font-size: 2.1rem;
+  }
+}
+
+// --- Plant traits (migration 0015) ----------------------------------------------
+// Life cycle: a filled chip in its own colour. Growth form: soft grey. Use: outlined.
+// Every chip carries its name, so colour is never the only cue.
+
+$life-cycle-colors: (
+  // name: (background, text)
+  annual: (
+    #f6d27a,
+    #4a3500,
+  ),
+  biennial: (
+    #f0a060,
+    #3d1c00,
+  ),
+  perennial: (
+    #2e7d5b,
+    #fff,
+  ),
+  bulb: (
+    #6f42c1,
+    #fff,
+  ),
+);
+
+.plant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.3em 0.7em;
+  border: 1px solid transparent;
+  border-radius: 50rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@each $name, $colors in $life-cycle-colors {
+  .chip-#{$name} {
+    background: nth($colors, 1);
+    color: nth($colors, 2);
+  }
+}
+
+.chip-form {
+  background: #e9ece4;
+  color: #3b4a35;
+  font-weight: 500;
+}
+
+.chip-use {
+  background: #fff;
+  border-color: #9bb88a;
+  color: $green-700;
+  font-weight: 500;
+}
+
+// The catalog's chips show just the icon (named in a tooltip): a small round badge.
+.plant-chip.icon-only {
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.5rem;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+// The catalog's filter buttons: outlined until pressed, then filled like the chips.
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid #c9cfc2;
+  border-radius: 50rem;
+  background: #fff;
+  color: $body-color;
+
+  &:hover {
+    border-color: $primary;
+  }
+
+  &:focus-visible {
+    outline: 0;
+    box-shadow: $focus-ring-box-shadow;
+  }
+
+  .filter-dot {
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+  }
+
+  .filter-check {
+    display: none;
+  }
+
+  &[aria-pressed='true'] {
+    border-color: transparent;
+    background: $primary;
+    color: #fff;
+
+    .filter-dot {
+      display: none;
+    }
+
+    .filter-check {
+      display: inline;
+    }
+  }
+
+  &.pill-form[aria-pressed='true'] {
+    background: #4b5446;
+  }
+
+  @each $name, $colors in $life-cycle-colors {
+    &.pill-#{$name} {
+      .filter-dot {
+        background: nth($colors, 1);
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+      }
+
+      &[aria-pressed='true'] {
+        background: nth($colors, 1);
+        color: nth($colors, 2);
+      }
+    }
+  }
+}
+
+// An active filter, removable with its ✕.
+.filter-chip {
+  min-height: 2rem;
+  padding: 0 0.6rem 0 0.75rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+// Sun icons in their own colours.
+.sun-full_sun {
+  color: #b07b00;
+}
+.sun-partial_shade {
+  color: #a37200;
+}
+.sun-full_shade {
+  color: #5f6b78;
+}
+.water-icon {
+  color: #2f6fa8;
+}
+.flowering-icon {
+  color: #a83f84;
+}
+.harvest-icon {
+  color: #a64f0f;
+}
+
+// --- Dialogs (app-modal) --------------------------------------------------------
+// Pages project a <form> holding .modal-body and .modal-footer. Bootstrap's scrollable
+// dialog only scrolls a .modal-body sitting right in .modal-content, so the form passes
+// the height on: a long body scrolls, the title and the buttons stay in view.
+.modal-dialog-scrollable .modal-content > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

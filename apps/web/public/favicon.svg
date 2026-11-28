@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!-- The logo for browser tabs (16-32 px): just the root and its leaves, on a parchment
+       tile so it shows on light and dark tab bars. -->
+  <rect x="1" y="1" width="98" height="98" rx="22" fill="#f1e4c8" stroke="#2b2418" stroke-width="3"/>
+  <g transform="translate(50 51) translate(-50 -43.5)">
+    <path d="M45 52 C37 40, 29 26, 25 9 C38 17, 46 33, 50 50 Z" fill="#6f7d3c" stroke="#2b2418" stroke-width="4.5"/>
+    <path d="M55 52 C60 36, 67 21, 79 11 C77 28, 67 42, 55 52 Z" fill="#6f7d3c" stroke="#2b2418" stroke-width="4.5"/>
+    <path d="M50 52 C44 38, 44 20, 51 3 C58 20, 58 38, 52 52 Z" fill="#7d8c4a" stroke="#2b2418" stroke-width="4.5"/>
+    <path d="M50 50 C63 49, 69 59, 66 69 C63 77, 56 80, 54 84 L49 84 C45 80, 35 76, 34 67 C33 57, 39 50, 50 50 Z" fill="#7b93c4" stroke="#2b2418" stroke-width="4.5"/>
+    <circle cx="44.5" cy="64" r="3" fill="#2b2418"/>
+    <circle cx="55" cy="64" r="3" fill="#2b2418"/>
+  </g>
+</svg>

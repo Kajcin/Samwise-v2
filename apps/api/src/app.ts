@@ -13,6 +13,7 @@ import {
 import { sql } from 'kysely';
 import type { HealthResponse } from '@samwise/shared';
 import { authRoutes } from './auth/routes.js';
+import { catalogRoutes } from './catalog/routes.js';
 import type { GoogleSignIn } from './auth/google.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
@@ -84,6 +85,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.decorate('requireUser', auth.requireUser);
   app.register(auth.plugin);
   app.register(gardenRoutes({ db, now }));
+  app.register(catalogRoutes({ db, now }));
 
   return app;
 }

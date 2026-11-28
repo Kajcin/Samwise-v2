@@ -106,8 +106,16 @@ assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or wit
    no plantings. Creating tasks waits for step 3: `syncPlantTasks` is a no-op until then.
    Ports of the old tests 0001, 0003 and 0018. Beds are now limited to 1-20 rows and
    columns at creation too (before, only the UI checked it).
-2. Plant catalog: plants, traits, season months, care rules, editing, `plant_deletion_check`
-   and `delete_plant` (0010, 0015, 0016, 0017)
+2. **Plant catalog (done):** `src/catalog`. `/api/plants` (built-in and own, by name;
+   create), `/api/plants/:id` (read, edit, delete), `POST /api/plants/:id/copy` (now one
+   server-side transaction, with the name and notes in the chosen language),
+   `/api/plants/:id/deletion-check`, `/api/plants/:id/care-rules` (list, add) and
+   `/api/care-rules/:id` (`PUT` replaces, `DELETE`). Built-in plants and their rules are
+   read-only (403 `read_only`). Edits are validated against the merged plant, so "shrubs and
+   trees have no life cycle" holds across partial changes. Months are stored sorted without
+   repeats (the old normalize triggers). Rule changes, and season changes of a plant with a
+   seasonal rule, call `syncPlantTasks`. Deleting returns the plant's upload paths, which
+   step 4 deletes from storage. Ports of the old tests 0010, 0015, 0016 and 0017.
 3. Task generation: one-off and recurring rules, yearly and month-part rules, seasonal
    repeating rules, the rolling window, the nightly top-up, rule changes updating upcoming
    tasks, shared tasks (0004, 0005, 0012, 0013, 0019-0023)

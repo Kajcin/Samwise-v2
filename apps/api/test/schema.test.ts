@@ -65,6 +65,24 @@ describe('built-in plant catalog', () => {
     });
   });
 
+  // Old tests 0015 step 4 and 0016 step 4.
+  it('gives every built-in plant its traits and a season', async () => {
+    const plants = await db
+      .selectFrom('plants_catalog')
+      .select(['id', 'life_cycle', 'growth_form', 'uses', 'flowering_months', 'harvest_months'])
+      .where('user_id', 'is', null)
+      .execute();
+    for (const p of plants) {
+      expect(p).toMatchObject({ life_cycle: 'annual', growth_form: 'herbaceous' });
+      expect(p.uses.length).toBeGreaterThan(0);
+      expect(p.flowering_months.length + p.harvest_months.length).toBeGreaterThan(0);
+    }
+    const byId = (n: number) => plants.find((p) => p.id.endsWith(`00${n}`))!;
+    expect(byId(2).uses).toEqual(['herb']); // basil
+    expect(byId(6)).toMatchObject({ uses: ['ornamental'], harvest_months: [] }); // marigold
+    expect(byId(8).harvest_months).toEqual([4, 5, 6, 9, 10]); // spinach: spring and autumn
+  });
+
   it('keeps the marigold deadheading every 7 days while it flowers', async () => {
     const rule = await db
       .selectFrom('care_rules')

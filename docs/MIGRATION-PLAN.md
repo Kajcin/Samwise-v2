@@ -116,9 +116,20 @@ assertion in `supabase/tests/sql/*.test.sql` becomes a Vitest test before or wit
    repeats (the old normalize triggers). Rule changes, and season changes of a plant with a
    seasonal rule, call `syncPlantTasks`. Deleting returns the plant's upload paths, which
    step 4 deletes from storage. Ports of the old tests 0010, 0015, 0016 and 0017.
-3. Task generation: one-off and recurring rules, yearly and month-part rules, seasonal
-   repeating rules, the rolling window, the nightly top-up, rule changes updating upcoming
-   tasks, shared tasks (0004, 0005, 0012, 0013, 0019-0023)
+3. **Task generation (done):** `src/tasks`. `periods.ts` is the pure date logic (one-off
+   tasks; repeating all year, 90 days ahead; repeating within months or a season,
+   restarting on each season's 1st, a year ahead; yearly for a month or its early/late
+   half, a year ahead). `sync.ts` is `syncPlantTasks`: one task per user, plant, type and
+   day, `task_plantings` linking the plantings it covers, repeating rules counted from
+   the earliest active planting; pruning only touches upcoming unfinished tasks.
+   `src/jobs/nightly.ts` replaces pg_cron: the top-up (adds only) plus deleting expired
+   sessions, under an advisory lock, at startup and daily at 03:00 UTC. Tasks API:
+   `GET /api/tasks?status=open&until=YYYY-MM-DD` (each task with its plant and `places`,
+   flattened from the old nested `plantings`), `POST /api/tasks` (manual task),
+   `PATCH /api/tasks/:id {completed}`. Ports of the old tests 0004, 0005, 0012, 0013 and
+   0019-0023. The old test 0012 would have failed on the 1st of a month (a year ahead from
+   the 1st ends just before the month comes round again); the behaviour is kept, and the
+   tests use a mid-month date.
 4. Photos: upload, links, Wikimedia, main photo (0014)
 5. Preferences and languages (0009)
 

@@ -4,3 +4,4 @@ export * from './auth.js';
 export * from './catalog.js';
 export * from './garden.js';
 export * from './health.js';
+export * from './tasks.js';

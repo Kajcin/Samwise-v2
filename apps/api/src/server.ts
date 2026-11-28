@@ -2,6 +2,7 @@ import { buildApp } from './app.js';
 import { createGoogleSignIn } from './auth/google.js';
 import { loadConfig } from './config.js';
 import { createDb } from './db/index.js';
+import { scheduleNightly } from './jobs/nightly.js';
 
 const config = loadConfig();
 const db = createDb(config.DATABASE_URL);
@@ -26,12 +27,17 @@ const app = buildApp(
 if (!google) app.log.warn('GOOGLE_CLIENT_ID/SECRET not set: Google sign-in is off');
 if (config.PASSWORD_LOGIN) app.log.warn('Password login is on (local development only)');
 
+await app.listen({ host: config.HOST, port: config.PORT });
+
+// Task top-up and session cleanup: now (the machine may have been off overnight), then
+// daily at 03:00 UTC.
+const stopNightly = scheduleNightly(db, app.log);
+
 const shutdown = async () => {
+  stopNightly();
   await app.close();
   await db.destroy();
   process.exit(0);
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-
-await app.listen({ host: config.HOST, port: config.PORT });

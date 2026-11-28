@@ -19,6 +19,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { DomainError } from './errors.js';
 import { gardenRoutes } from './garden/routes.js';
+import { taskRoutes } from './tasks/routes.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -86,6 +87,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(auth.plugin);
   app.register(gardenRoutes({ db, now }));
   app.register(catalogRoutes({ db, now }));
+  app.register(taskRoutes({ db, now }));
 
   return app;
 }

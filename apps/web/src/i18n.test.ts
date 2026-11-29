@@ -94,9 +94,10 @@ describe('translating', () => {
       '21 dní po výsadbě',
       '22 dní po výsadbě',
     ]);
-    expect(t('settings.calendar.connectedStatus', { count: 0 })).toContain(
-      'je 0 nadcházejících úkolů',
+    expect(t('settings.calendar.pending', { count: 3 })).toBe(
+      '3 změny jsou ještě na cestě do Kalendáře Google.',
     );
+    expect(t('settings.calendar.pending', { count: 5 })).toContain('5 změn je');
   });
 
   it('switches back, and marks the page language', () => {

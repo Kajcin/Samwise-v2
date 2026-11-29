@@ -459,6 +459,7 @@
       "disconnect": "Disconnect",
       "disconnectHint": "Disconnecting deletes the “Samwise” calendar from Google Calendar.",
       "notConnected": "Not connected",
+      "unavailable": "Google Calendar isn’t set up on this Samwise server.",
       "connect": "Connect Google Calendar",
       "reconnect": "Reconnect Google Calendar",
       "syncStopped": "Calendar sync stopped.",
@@ -467,8 +468,8 @@
       "disconnectTitle": "Disconnect Google Calendar?",
       "confirmDisconnect": "This deletes your “Samwise” calendar and all its events from Google Calendar.",
       "confirmDisconnectBroken": "Samwise will forget the connection.",
-      "connectedStatus": "Google Calendar connected. {count, plural, one {# upcoming task is} other {# upcoming tasks are}} on your “Samwise” calendar.",
-      "connectedFailed": "{count, plural, one {# task couldn’t be added yet and will sync when it next changes.} other {# tasks couldn’t be added yet and will sync when they next change.}}",
+      "connectedStatus": "Google Calendar connected. {count, plural, =0 {Your tasks will appear on your “Samwise” calendar as they come up.} one {# upcoming task is being added to your “Samwise” calendar.} other {# upcoming tasks are being added to your “Samwise” calendar.}}",
+      "pending": "{count, plural, one {# change is} other {# changes are}} still on the way to Google Calendar.",
       "disconnected": "Google Calendar disconnected, and your “Samwise” calendar was deleted.",
       "disconnectedKept": "Google Calendar disconnected. Samwise no longer had access to delete your “Samwise” calendar, so delete it in Google Calendar if you don’t want it.",
       "errors": {

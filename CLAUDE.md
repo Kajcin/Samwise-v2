@@ -14,8 +14,9 @@ up to date when a phase is done or a decision changes.
   Postgres keeps tables, constraints, indexes and FKs.
 - Every query that touches user data is scoped by the signed-in user's id (this replaces
   RLS). Test that one user can't see or change another user's rows.
-- UI: same look as the old app, Bootstrap 5.3 CSS-only. Follow `docs/DESIGN.md` once it
-  is ported (phase 5); until then, follow `../Samwise/docs/DESIGN.md`.
+- UI: follow **[docs/DESIGN.md](docs/DESIGN.md)** for every UI change (layout, dialogs,
+  forms, buttons, texts, accessibility) and reuse the shared components it lists. If you
+  need a pattern it doesn't cover, add it to DESIGN.md in the same change.
 
 ## API conventions
 

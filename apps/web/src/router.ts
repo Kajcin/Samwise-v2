@@ -24,7 +24,7 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./plant-catalog/PlantDetailView.vue'),
     props: true,
   },
-  { path: '/settings', component: () => import('./PendingView.vue') },
+  { path: '/settings', component: () => import('./settings/SettingsView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
 

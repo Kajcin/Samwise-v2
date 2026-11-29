@@ -175,12 +175,27 @@ Vitest test.
    0018 and 0019. A task's places are grouped by bed, keeping two beds of the same name
    on lines of their own.
 
-### Phase 5: frontend
+### Phase 5: frontend (done)
 
-Port the Angular app screen by screen, in this order: shell + login, garden, plant
-catalog and detail, photos, tasks + dashboard, settings. Shared pieces first (modal,
-confirm dialog, loading, icons, dates, image resize). Port `docs/DESIGN.md` with Vue paths.
-Port the component and service specs to Vitest. Check every screen at 1280 px and 390 px.
+Every screen of the Angular app is in `apps/web`, with the same look and texts: the shell
+and login, the garden, the plant catalog and plant pages with their photos, the dashboard
+and task agenda, and settings. Shared pieces in `src/core`: the API client (`ApiError` with
+the API's codes; a 401 leads to the login page), the auth store, the user's language,
+`AppModal`, the confirm dialog, `AppLoading`/`AppSpinner` and `AppIcon` (the same generated
+icons). The translations and styles are the old files unchanged, apart from the new texts:
+sign-in errors, the calendar's "being added" and "still on the way" messages, and a server
+without Google configured. `docs/DESIGN.md` is ported with Vue names and paths. The old
+specs are ported to Vitest (jsdom), with pages mounted against a fake API behind fetch
+(`src/test-utils.ts`). Every screen was checked at 1280 px and 390 px.
+
+What changed for the user:
+
+- Google sign-in and connecting the calendar are redirects through the API; the calendar
+  comes back to `/settings?calendar=connected` (or `?calendar_error=<code>`).
+- After connecting, Settings says how many tasks are being added, and while connected,
+  how many changes are still on their way to Google (the outbox).
+- A rule's notes are saved by replacing the rule (the API has no partial rule update).
+- Done buttons no longer wrap their label on narrow task rows.
 
 ### Phase 6: data migration
 

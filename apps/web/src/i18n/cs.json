@@ -91,7 +91,15 @@
       "11": "listopadu",
       "12": "prosince"
     },
-    "weekdays": { "0": "Ne", "1": "Po", "2": "Út", "3": "St", "4": "Čt", "5": "Pá", "6": "So" },
+    "weekdays": {
+      "0": "Ne",
+      "1": "Po",
+      "2": "Út",
+      "3": "St",
+      "4": "Čt",
+      "5": "Pá",
+      "6": "So"
+    },
     "monthsInDate": {
       "1": "ledna",
       "2": "února",
@@ -451,6 +459,7 @@
       "disconnect": "Odpojit",
       "disconnectHint": "Odpojením se kalendář „Samwise“ z Kalendáře Google smaže.",
       "notConnected": "Nepřipojeno",
+      "unavailable": "Kalendář Google na tomto serveru Samwise není nastavený.",
       "connect": "Připojit Kalendář Google",
       "reconnect": "Znovu připojit Kalendář Google",
       "syncStopped": "Synchronizace kalendáře se zastavila.",
@@ -459,8 +468,8 @@
       "disconnectTitle": "Odpojit Kalendář Google?",
       "confirmDisconnect": "Tím se z Kalendáře Google smaže kalendář „Samwise“ i všechny jeho události.",
       "confirmDisconnectBroken": "Samwise zapomene připojení ke kalendáři.",
-      "connectedStatus": "Kalendář Google je připojen. Ve vašem kalendáři „Samwise“ {count, plural, one {je # nadcházející úkol} few {jsou # nadcházející úkoly} other {je # nadcházejících úkolů}}.",
-      "connectedFailed": "{count, plural, one {# úkol se zatím nepodařilo přidat; přidá se při své další změně.} few {# úkoly se zatím nepodařilo přidat; přidají se při své další změně.} other {# úkolů se zatím nepodařilo přidat; přidají se při své další změně.}}",
+      "connectedStatus": "Kalendář Google je připojen. {count, plural, =0 {Úkoly se budou objevovat ve vašem kalendáři „Samwise“.} one {Do vašeho kalendáře „Samwise“ se přidává # nadcházející úkol.} few {Do vašeho kalendáře „Samwise“ se přidávají # nadcházející úkoly.} other {Do vašeho kalendáře „Samwise“ se přidává # nadcházejících úkolů.}}",
+      "pending": "{count, plural, one {# změna je} few {# změny jsou} other {# změn je}} ještě na cestě do Kalendáře Google.",
       "disconnected": "Kalendář Google byl odpojen a váš kalendář „Samwise“ byl smazán.",
       "disconnectedKept": "Kalendář Google byl odpojen. Samwise už neměl přístup, aby kalendář „Samwise“ smazal, takže ho případně smažte v Kalendáři Google sami.",
       "errors": {

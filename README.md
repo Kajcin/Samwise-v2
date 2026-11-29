@@ -36,14 +36,20 @@ The first `pnpm db:up` creates two databases: `samwise` for development and
 - **Password login** (development only): `pnpm dev:user` creates `dev@samwise.local` with
   the password `samwise-dev`, or resets its password; `pnpm dev:user <email> <password>`
   for another account. It's off in production.
-- **Google sign-in:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.env`
-  (the OAuth client from the old app's README, "Google Cloud project"), and add these
-  **Authorized redirect URIs** to that client in the Google Cloud console:
+- **Google sign-in and Google Calendar:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+  in `apps/api/.env` (the OAuth client from the old app's README, "Google Cloud project"),
+  and add these **Authorized redirect URIs** to that client in the Google Cloud console:
 
-  | URI                                              | Purpose           |
-  | ------------------------------------------------ | ----------------- |
-  | `http://localhost:5173/api/auth/google/callback` | Local development |
-  | `https://<your-domain>/api/auth/google/callback` | Production        |
+  | URI                                              | Purpose                     |
+  | ------------------------------------------------ | --------------------------- |
+  | `http://localhost:5173/api/auth/google/callback` | Sign-in, local development  |
+  | `http://localhost:5173/api/calendar/callback`    | Calendar, local development |
+  | `https://<your-domain>/api/auth/google/callback` | Sign-in, production         |
+  | `https://<your-domain>/api/calendar/callback`    | Calendar, production        |
+
+  The calendar sync runs inside the API: task changes are queued in the database
+  (`calendar_outbox`) and sent to Google every few seconds, retried while Google is
+  unreachable.
 
   A Google account whose verified email matches an existing account (e.g. an imported
   one) is linked to it on its first sign-in. Set `SIGNUP_ALLOWED_EMAILS` to limit who can

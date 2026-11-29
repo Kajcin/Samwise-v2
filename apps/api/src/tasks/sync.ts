@@ -6,6 +6,7 @@
 // plantings share one schedule; one-off and yearly rules give each planting its own dates,
 // and plantings whose dates fall together share the task.
 import type { Transaction } from 'kysely';
+import { queueTaskEvents } from '../calendar/outbox.js';
 import type { Database } from '../db/schema.js';
 import { deleteTasksWithoutPlantings } from './links.js';
 import { rulePeriods } from './periods.js';
@@ -105,8 +106,10 @@ export async function syncPlantTasks(
     const k = key(d.task_type, d.due_date);
     if (!newTasks.has(k)) newTasks.set(k, d);
   }
+  // Calendar events to create or update: new tasks, and upcoming tasks whose places change.
+  const changed = new Set<string>();
   if (newTasks.size > 0) {
-    await trx
+    const inserted = await trx
       .insertInto('tasks')
       .values(
         [...newTasks.values()].map((d) => ({
@@ -123,7 +126,9 @@ export async function syncPlantTasks(
           .where('plant_id', 'is not', null)
           .doNothing(),
       )
+      .returning('id') // only the rows inserted
       .execute();
+    for (const t of inserted) changed.add(t.id);
   }
 
   // 2. Every unfinished task links the plantings it covers.
@@ -135,16 +140,21 @@ export async function syncPlantTasks(
     .where('completed_at', 'is', null)
     .execute();
   const openByKey = new Map(open.map((t) => [key(t.task_type, t.due_date), t.id]));
+  const upcoming = new Set(
+    open.filter((t) => (t.due_until ?? t.due_date) >= options.today).map((t) => t.id),
+  );
   const links = desired.flatMap((d) => {
     const taskId = openByKey.get(key(d.task_type, d.due_date));
     return taskId ? [{ task_id: taskId, planting_id: d.planting_id }] : [];
   });
   if (links.length > 0) {
-    await trx
+    const added = await trx
       .insertInto('task_plantings')
       .values(links)
       .onConflict((oc) => oc.doNothing())
+      .returning('task_id') // only the links added
       .execute();
+    for (const l of added) if (upcoming.has(l.task_id)) changed.add(l.task_id);
   }
 
   // 3. Upcoming unfinished tasks let go of plantings that no longer have them.
@@ -176,7 +186,8 @@ export async function syncPlantTasks(
         .where('planting_id', '=', l.planting_id)
         .execute();
     }
+    // Queues the events of these tasks too (deleting those left without plantings).
     await deleteTasksWithoutPlantings(trx, [...new Set(stale.map((l) => l.task_id))]);
   }
-  // calendar (phase 4): sync events for tasks added, deleted, or whose plantings changed.
+  await queueTaskEvents(trx, [...changed]);
 }

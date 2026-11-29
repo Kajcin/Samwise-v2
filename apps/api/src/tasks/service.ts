@@ -1,12 +1,15 @@
 // The user's tasks: listing them with their plant and places, completing them, and adding
 // manual tasks.
 import type { Task, TaskPlace, TaskType } from '@samwise/shared';
+import { queueTaskEvents } from '../calendar/outbox.js';
 import type { Db } from '../db/index.js';
 import { notFound } from '../errors.js';
 
 export interface TaskFilter {
   status: 'all' | 'open';
   until?: string | undefined;
+  /** Only these tasks. */
+  ids?: readonly string[];
 }
 
 /** The user's tasks by due date, with their plant and places. */
@@ -29,6 +32,10 @@ export async function listTasks(db: Db, userId: string, filter: TaskFilter): Pro
     .orderBy('tasks.id');
   if (filter.status === 'open') query = query.where('tasks.completed_at', 'is', null);
   if (filter.until) query = query.where('tasks.due_date', '<=', filter.until);
+  if (filter.ids) {
+    if (filter.ids.length === 0) return [];
+    query = query.where('tasks.id', 'in', filter.ids);
+  }
   const rows = await query.execute();
   if (rows.length === 0) return [];
 
@@ -49,8 +56,7 @@ export async function listTasks(db: Db, userId: string, filter: TaskFilter): Pro
 }
 
 async function getTask(db: Db, userId: string, taskId: string): Promise<Task> {
-  const tasks = await listTasks(db, userId, { status: 'all' });
-  const task = tasks.find((t) => t.id === taskId);
+  const [task] = await listTasks(db, userId, { status: 'all', ids: [taskId] });
   if (!task) throw notFound();
   return task;
 }
@@ -101,15 +107,17 @@ export async function setTaskCompleted(
   completed: boolean,
   now: Date,
 ): Promise<Task> {
-  const updated = await db
-    .updateTable('tasks')
-    .set({ completed_at: completed ? now : null })
-    .where('id', '=', taskId)
-    .where('user_id', '=', userId)
-    .returning('id')
-    .executeTakeFirst();
-  if (!updated) throw notFound();
-  // calendar (phase 4): sync the task's event (done tasks show with a ✓).
+  await db.transaction().execute(async (trx) => {
+    const updated = await trx
+      .updateTable('tasks')
+      .set({ completed_at: completed ? now : null })
+      .where('id', '=', taskId)
+      .where('user_id', '=', userId)
+      .returning('id')
+      .executeTakeFirst();
+    if (!updated) throw notFound();
+    await queueTaskEvents(trx, [taskId]); // done tasks show with a ✓
+  });
   return getTask(db, userId, taskId);
 }
 
@@ -119,11 +127,14 @@ export async function addManualTask(
   userId: string,
   values: { task_type: TaskType; due_date: string },
 ): Promise<Task> {
-  const created = await db
-    .insertInto('tasks')
-    .values({ user_id: userId, task_type: values.task_type, due_date: values.due_date })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  // calendar (phase 4): create the task's event.
+  const created = await db.transaction().execute(async (trx) => {
+    const row = await trx
+      .insertInto('tasks')
+      .values({ user_id: userId, task_type: values.task_type, due_date: values.due_date })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await queueTaskEvents(trx, [row.id]);
+    return row;
+  });
   return getTask(db, userId, created.id);
 }

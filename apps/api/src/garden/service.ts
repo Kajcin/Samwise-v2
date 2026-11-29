@@ -8,6 +8,7 @@ import {
   type CreatePlanting,
   type Planting,
 } from '@samwise/shared';
+import { inBed, queueUpcomingTaskEvents } from '../calendar/outbox.js';
 import type { Db } from '../db/index.js';
 import type { Database } from '../db/schema.js';
 import { DomainError, isUniqueViolation, notFound } from '../errors.js';
@@ -59,17 +60,26 @@ export function createBed(db: Db, userId: string, values: CreateBed): Promise<Be
     .executeTakeFirstOrThrow();
 }
 
-export async function renameBed(db: Db, userId: string, bedId: string, name: string) {
-  const bed = await db
-    .updateTable('beds')
-    .set({ name })
-    .where('id', '=', bedId)
-    .where('user_id', '=', userId)
-    .returning(BED_COLUMNS)
-    .executeTakeFirst();
-  if (!bed) throw notFound();
-  // calendar (phase 4): resync the events of tasks in this bed; their text names it.
-  return bed;
+export async function renameBed(
+  db: Db,
+  userId: string,
+  bedId: string,
+  name: string,
+  today: string,
+): Promise<Bed> {
+  return db.transaction().execute(async (trx) => {
+    const bed = await trx
+      .updateTable('beds')
+      .set({ name })
+      .where('id', '=', bedId)
+      .where('user_id', '=', userId)
+      .returning(BED_COLUMNS)
+      .executeTakeFirst();
+    if (!bed) throw notFound();
+    // The events of the tasks of the plants in it say where they grow.
+    await queueUpcomingTaskEvents(trx, userId, today, inBed(bedId));
+    return bed;
+  });
 }
 
 /**
@@ -110,10 +120,11 @@ export async function addBedSlot(
   bedId: string,
   row: number,
   col: number,
+  today: string,
 ): Promise<Bed> {
   return db.transaction().execute(async (trx) => {
     const bed = await lockBed(trx, userId, bedId);
-    return applyShape(trx, bed, addSlot(bed, row, col));
+    return applyShape(trx, userId, bed, addSlot(bed, row, col), today);
   });
 }
 
@@ -143,7 +154,7 @@ export async function removeBedSlot(
       .where('status', '=', 'active')
       .executeTakeFirst();
     if (planted) await takeOut(trx, userId, planted, today);
-    return applyShape(trx, bed, result);
+    return applyShape(trx, userId, bed, result, today);
   });
 }
 
@@ -159,13 +170,23 @@ async function lockBed(trx: Trx, userId: string, bedId: string): Promise<Bed> {
   return bed;
 }
 
-async function applyShape(trx: Trx, bed: Bed, result: ShapeResult): Promise<Bed> {
+async function applyShape(
+  trx: Trx,
+  userId: string,
+  bed: Bed,
+  result: ShapeResult,
+  today: string,
+): Promise<Bed> {
   if ('error' in result) {
     const details = result.error === 'bed_too_large' ? { max: MAX_BED_SIZE } : {};
     throw new DomainError(409, result.error, details);
   }
   const { shape, shift } = result;
-  if (shift[0] !== 0 || shift[1] !== 0) await shiftPlantings(trx, bed.id, shift);
+  if (shift[0] !== 0 || shift[1] !== 0) {
+    await shiftPlantings(trx, bed.id, shift);
+    // The events of the tasks of the plants in it say where they grow.
+    await queueUpcomingTaskEvents(trx, userId, today, inBed(bed.id));
+  }
   return trx
     .updateTable('beds')
     .set({ rows: shape.rows, cols: shape.cols, gaps: JSON.stringify(shape.gaps) })
@@ -197,7 +218,6 @@ async function shiftPlantings(trx: Trx, bedId: string, [dr, dc]: Position): Prom
       .where('id', '=', p.id)
       .execute();
   }
-  // calendar (phase 4): resync the events of these plantings' tasks; their text says where.
 }
 
 // --- Plantings --------------------------------------------------------------------------

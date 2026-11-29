@@ -5,7 +5,8 @@
 export class DomainError extends Error {
   override name = 'DomainError';
   constructor(
-    readonly status: 400 | 403 | 404 | 409,
+    /** 502: a service the request needs (Google, Wikipedia) failed; 503: one isn't set up. */
+    readonly status: 400 | 403 | 404 | 409 | 502 | 503,
     readonly code: string,
     readonly details: Record<string, unknown> = {},
   ) {

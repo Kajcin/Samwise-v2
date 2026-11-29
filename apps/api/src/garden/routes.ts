@@ -47,7 +47,14 @@ export function gardenRoutes(deps: { db: Db; now: () => Date }) {
     api.patch(
       '/api/beds/:bedId',
       { schema: { params: bedParams, body: renameBedBody, response: { 200: bed } } },
-      (request) => garden.renameBed(db, userId(request), request.params.bedId, request.body.name),
+      (request) =>
+        garden.renameBed(
+          db,
+          userId(request),
+          request.params.bedId,
+          request.body.name,
+          utcToday(now()),
+        ),
     );
 
     api.delete('/api/beds/:bedId', { schema: { params: bedParams } }, async (request, reply) => {
@@ -65,6 +72,7 @@ export function gardenRoutes(deps: { db: Db; now: () => Date }) {
           request.params.bedId,
           request.body.row,
           request.body.col,
+          utcToday(now()),
         ),
     );
 

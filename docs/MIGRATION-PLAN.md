@@ -94,7 +94,7 @@ don't pile up.
 ### Phase 3: domain services (done)
 
 The SQL logic rewritten in TypeScript, using **the old SQL tests as the spec**: every
-assertion in `supabase/tests/sql/*.test.sql` (except the calendar parts, phase 4) is now a
+assertion in `supabase/tests/sql/*.test.sql` (their calendar parts in phase 4) is now a
 Vitest test.
 
 1. **Garden (done):** `src/garden`. The bed shape (adding and removing slots, growing and
@@ -146,18 +146,34 @@ Vitest test.
    saved) and `PUT /api/preferences {language, only_if_unset}`; the first sign-in saves the
    browser's language with `only_if_unset`. Port of the old test 0009.
 
-### Phase 4: integrations
+### Phase 4: integrations (done)
 
-Plant lookup (Wikidata/Wikipedia, with the cache), the Google Calendar connection
-(connect, disconnect, status) and sync through the outbox. Port the Deno tests.
-
-Where a change must reach Google Calendar (each marked `// calendar (phase 4)` in the code):
-
-- tasks added, deleted or whose plantings changed (`tasks/sync.ts`), a task completed or
-  not (`tasks/service.ts`), a manual task added
-- a plant deleted with its tasks; a plant renamed (`catalog/service.ts`)
-- a bed renamed, plantings moved by a slot change (`garden/service.ts`): event texts say where
-- the language changed (`preferences/routes.ts`): event titles
+1. **Plant lookup (done):** `src/lookup`. `plants.ts` and `wikimedia.ts` are the old
+   Edge Function's code almost unchanged; `GET /api/plant-lookup?query=&language=` answers
+   `{candidates, cached}` in snake_case (each picture's credit in the same shape a
+   Wikimedia photo is added with). The shared cache keeps the old shape and key (`v3:…`),
+   30 days. A failed lookup is 502 `lookup_failed`. `WIKIMEDIA_USER_AGENT` is optional.
+2. **Google Calendar (done):** `src/calendar`. The old pg_net webhooks are replaced by an
+   outbox (migration 0004, `calendar_outbox`): every change that touches an event queues
+   its task in the same transaction (`outbox.ts`), and a worker in the API process
+   (`jobs/calendar.ts`, every 5 s) brings each event in line with its task as it is by
+   then, or deletes it once the task is gone (`sync.ts`). Failures are retried after
+   1, 2, 4… minutes, at most 6 h; a revoked grant or a deleted calendar marks the
+   connection broken and drops the user's queue. Queued: new tasks, completed or not,
+   places changed (plantings added or taken out, bed deleted), plant deleted; upcoming
+   tasks only for a plant or bed rename, plantings moved by a slot change, and a
+   language change. Endpoints: `GET /api/calendar` (`{available, status, pending}`),
+   `GET /api/calendar/connect` (redirect to Google with PKCE; scope
+   `calendar.app.created`, offline), `GET /api/calendar/callback` (stores the
+   credentials, queues every upcoming task, redirects to `/settings?calendar=connected`
+   or `?calendar_error=<code>`), `POST /api/calendar/disconnect` (`{calendar_deleted}`).
+   The connect flow now runs on the server (the old app sent the code from the browser to
+   an Edge Function), so the Google client needs one more redirect URI,
+   `<origin>/api/calendar/callback` (README). Ports of the Deno tests for
+   `_shared/google`, `_shared/tasks`, `calendar-sync`, `connect-calendar` and
+   `disconnect-calendar`, and of the calendar parts of the SQL tests 0007-0010, 0012,
+   0018 and 0019. A task's places are grouped by bed, keeping two beds of the same name
+   on lines of their own.
 
 ### Phase 5: frontend
 

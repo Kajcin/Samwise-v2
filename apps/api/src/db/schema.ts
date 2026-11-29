@@ -152,9 +152,22 @@ export interface CalendarCredentialsTable {
   disconnected_reason: 'revoked' | 'calendar_deleted' | null;
 }
 
+/** Tasks whose Google Calendar event must catch up with them (migration 0004). */
+export interface CalendarOutboxTable {
+  task_id: string;
+  user_id: string;
+  /** The task's event id when it was queued. */
+  event_id: string | null;
+  /** bigint: node-postgres reads it as a string. */
+  revision: ColumnType<string, string | undefined, string>;
+  attempts: Generated<number>;
+  next_attempt_at: TimestampWithDefault;
+  last_error: string | null;
+}
+
 export interface PlantLookupCacheTable {
   key: string;
-  /** The lookup's candidate plants; their shape is defined by the plant lookup (phase 4). */
+  /** The lookup's candidate plants, as `PlantCandidate` in lookup/plants.ts. */
   candidates: JSONColumnType<unknown[]>;
   created_at: TimestampWithDefault;
 }
@@ -171,5 +184,6 @@ export interface Database {
   plant_photos: PlantPhotosTable;
   user_preferences: UserPreferencesTable;
   calendar_credentials: CalendarCredentialsTable;
+  calendar_outbox: CalendarOutboxTable;
   plant_lookup_cache: PlantLookupCacheTable;
 }

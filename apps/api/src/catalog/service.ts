@@ -10,6 +10,7 @@ import {
   type PlantDeletionCheck,
   type PlantFields,
 } from '@samwise/shared';
+import { queueTaskEvents, queueUpcomingTaskEvents } from '../calendar/outbox.js';
 import type { Db } from '../db/index.js';
 import type { Database } from '../db/schema.js';
 import { DomainError, notFound } from '../errors.js';
@@ -130,7 +131,10 @@ export async function updatePlant(
     if (seasonsChanged && (await hasSeasonalRule(trx, plantId))) {
       await syncPlantTasks(trx, userId, plantId, { today, prune: true });
     }
-    // calendar (phase 4): if the name changed, resync the events of its upcoming tasks.
+    if (current.name !== updated.name || current.name_cs !== updated.name_cs) {
+      // Event titles name the plant.
+      await queueUpcomingTaskEvents(trx, userId, today, (eb) => eb('tasks.plant_id', '=', plantId));
+    }
     return updated;
   });
 }
@@ -257,6 +261,16 @@ export async function deletePlant(db: Db, userId: string, plantId: string): Prom
       .select('task_plantings.task_id')
       .where('plantings.plant_id', '=', plantId)
       .execute();
+    // Every task of the plant goes, so do their calendar events.
+    const tasks = await trx
+      .selectFrom('tasks')
+      .select('id')
+      .where('plant_id', '=', plantId)
+      .execute();
+    await queueTaskEvents(
+      trx,
+      tasks.map((t) => t.id),
+    );
     await trx.deleteFrom('plantings').where('plant_id', '=', plantId).execute();
     await deleteTasksWithoutPlantings(
       trx,
@@ -264,7 +278,6 @@ export async function deletePlant(db: Db, userId: string, plantId: string): Prom
     );
     // Rules, photos and the plant's remaining tasks cascade.
     await trx.deleteFrom('plants_catalog').where('id', '=', plantId).execute();
-    // calendar (phase 4): delete the events of the tasks that went.
     return uploads.map((u) => u.storage_path!);
   });
 }

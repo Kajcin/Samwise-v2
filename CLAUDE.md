@@ -30,7 +30,10 @@ up to date when a phase is done or a decision changes.
 - Work that spans several writes runs in one `db.transaction()`. Kysely can't nest them, so
   helpers that run inside one take a `Transaction`.
 - "Today" is `utcToday(now())`, with `now` injected so tests control the clock.
-- `// calendar (phase 4): ...` marks where a change must resync Google Calendar events.
+- Google Calendar: a change to a task, or to what its event says (plant or bed name, its
+  places, the user's language), must queue the task with `queueTaskEvents` or
+  `queueUpcomingTaskEvents` (`src/calendar/outbox.ts`) in the same transaction. Queue
+  before deleting tasks (the queue keeps their event ids). The worker does the rest.
 
 ## Data safety
 

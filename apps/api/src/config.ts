@@ -25,6 +25,11 @@ const envSchema = z
     GOOGLE_CLIENT_SECRET: optional,
     /** Defaults to <APP_ORIGIN>/api/auth/google/callback; register it in the Google Cloud console. */
     GOOGLE_REDIRECT_URI: z.url().optional(),
+    /** Google Calendar connect; defaults to <APP_ORIGIN>/api/calendar/callback. Register it too. */
+    GOOGLE_CALENDAR_REDIRECT_URI: z.url().optional(),
+
+    /** Sent to Wikipedia/Wikidata by the plant lookup; Wikimedia asks for contact details in it. */
+    WIKIMEDIA_USER_AGENT: optional,
 
     /** Email/password login for local development. On by default in development, never in production. */
     PASSWORD_LOGIN: z.stringbool().optional(),
@@ -39,6 +44,8 @@ const envSchema = z
     APP_ORIGIN: new URL(env.APP_ORIGIN).origin,
     GOOGLE_REDIRECT_URI:
       env.GOOGLE_REDIRECT_URI ?? `${new URL(env.APP_ORIGIN).origin}/api/auth/google/callback`,
+    GOOGLE_CALENDAR_REDIRECT_URI:
+      env.GOOGLE_CALENDAR_REDIRECT_URI ?? `${new URL(env.APP_ORIGIN).origin}/api/calendar/callback`,
     PASSWORD_LOGIN: env.PASSWORD_LOGIN ?? env.NODE_ENV === 'development',
     SIGNUP_ALLOWED_EMAILS: env.SIGNUP_ALLOWED_EMAILS
       ? env.SIGNUP_ALLOWED_EMAILS.split(',')

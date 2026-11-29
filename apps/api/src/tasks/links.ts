@@ -1,4 +1,5 @@
 import type { Transaction } from 'kysely';
+import { queueTaskEvents } from '../calendar/outbox.js';
 import type { Database } from '../db/schema.js';
 
 type Trx = Transaction<Database>;
@@ -7,9 +8,12 @@ type Trx = Transaction<Database>;
  * Deletes generated tasks (plant_id set) among `taskIds` that no longer cover any planting.
  * Call it after deleting task_plantings rows; it does what the old trigger
  * delete_task_without_plantings did. Completed tasks go too once nothing links them.
+ * Every one of `taskIds` lost places, so all their calendar events are queued: deleted
+ * for the tasks that go, updated for the rest.
  */
 export async function deleteTasksWithoutPlantings(trx: Trx, taskIds: string[]): Promise<void> {
   if (taskIds.length === 0) return;
+  await queueTaskEvents(trx, taskIds);
   await trx
     .deleteFrom('tasks')
     .where('id', 'in', taskIds)

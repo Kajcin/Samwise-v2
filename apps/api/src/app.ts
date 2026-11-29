@@ -13,12 +13,18 @@ import {
 import { sql } from 'kysely';
 import type { HealthResponse } from '@samwise/shared';
 import { authRoutes } from './auth/routes.js';
+import type { CalendarGoogle } from './calendar/google.js';
+import { calendarRoutes } from './calendar/routes.js';
 import { catalogRoutes } from './catalog/routes.js';
 import type { GoogleSignIn } from './auth/google.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { DomainError } from './errors.js';
 import { gardenRoutes } from './garden/routes.js';
+import type { LookupDeps } from './lookup/plants.js';
+import { lookupRoutes } from './lookup/routes.js';
+import { wikimediaLookup } from './lookup/service.js';
+import { DEFAULT_USER_AGENT } from './lookup/wikimedia.js';
 import { photoRoutes } from './photos/routes.js';
 import { diskPhotoStorage, type PhotoStorage } from './photos/storage.js';
 import { preferenceRoutes } from './preferences/routes.js';
@@ -36,6 +42,10 @@ export interface AppDeps {
   config: Config;
   /** Google sign-in; null when GOOGLE_CLIENT_ID/SECRET aren't set. */
   google?: GoogleSignIn | null;
+  /** Google Calendar; null when GOOGLE_CLIENT_ID/SECRET aren't set. */
+  calendar?: CalendarGoogle | null;
+  /** Wikipedia and Wikidata for the plant lookup; defaults to their public APIs. */
+  wikimedia?: LookupDeps;
   /** The clock, replaceable in tests. */
   now?: () => Date;
   /** Where uploaded photos go; defaults to a folder on disk (PHOTO_DIR). */
@@ -103,7 +113,11 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(catalogRoutes({ db, now, photos }));
   app.register(taskRoutes({ db, now }));
   app.register(photoRoutes({ db, storage: photos }));
-  app.register(preferenceRoutes({ db }));
+  app.register(preferenceRoutes({ db, now }));
+  app.register(calendarRoutes({ db, config, google: deps.calendar ?? null, now }));
+  const wikimedia =
+    deps.wikimedia ?? wikimediaLookup(config.WIKIMEDIA_USER_AGENT ?? DEFAULT_USER_AGENT);
+  app.register(lookupRoutes({ db, now, wikimedia }));
 
   return app;
 }

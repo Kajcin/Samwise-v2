@@ -55,6 +55,22 @@ The first `pnpm db:up` creates two databases: `samwise` for development and
   one) is linked to it on its first sign-in. Set `SIGNUP_ALLOWED_EMAILS` to limit who can
   create a new account.
 
+## Moving the data from the old app
+
+`pnpm --filter @samwise/api import:supabase` copies everything from the old app's local
+Supabase database (which it only reads) into a migrated, empty database, and prints what
+it copied. Try it first with `--dry-run`, or into a scratch database:
+
+```bash
+docker compose exec db psql -U samwise -d postgres -c "create database samwise_import owner samwise"
+DATABASE_URL=postgres://samwise:samwise@127.0.0.1:55432/samwise_import pnpm migrate
+pnpm --filter @samwise/api import:supabase --target postgres://samwise:samwise@127.0.0.1:55432/samwise_import
+```
+
+At the cutover, add `--rename dev@samwise.local=<your Google address>` (your first Google
+sign-in then claims the account) and `--with-calendar` (the Google Calendar connection
+carries over). The script's header lists every option.
+
 ## Checks
 
 ```bash

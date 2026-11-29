@@ -9,7 +9,8 @@
     "migrate": "tsx --env-file-if-exists=.env src/db/migrate-cli.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "dev:user": "tsx --env-file-if-exists=.env src/scripts/dev-user.ts"
+    "dev:user": "tsx --env-file-if-exists=.env src/scripts/dev-user.ts",
+    "import:supabase": "tsx --env-file-if-exists=.env src/scripts/import-from-supabase.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

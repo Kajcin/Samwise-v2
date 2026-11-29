@@ -197,18 +197,39 @@ What changed for the user:
 - A rule's notes are saved by replacing the rule (the API has no partial rule update).
 - Done buttons no longer wrap their label on narrow task rows.
 
-### Phase 6: data migration
+### Phase 6: data migration (done)
 
-`scripts/import-from-supabase`: connects **read-only** to the old local DB
-(`postgres://postgres:postgres@127.0.0.1:54322/postgres`), copies `auth.users` into
-`users` (same ids, bcrypt `encrypted_password` into `password_hash`, so the dev password
-keeps working), copies every table with its ids, and downloads photo files from Supabase
-Storage. Re-runnable into an empty DB; prints counts to compare. Never writes to the old DB.
+`pnpm import:supabase` (`apps/api/src/scripts/import-from-supabase.ts`, logic in
+`src/import/supabase.ts`) copies the old local database into a migrated, empty Samwise
+database, keeping every id:
 
-**To decide here:** the old database has two password accounts, `dev@samwise.local`
-(most of the data) and `preview@samwise.local`, and no Google identities. Signing in
-with Google in production needs a link from one of them to the owner's Google account,
-e.g. setting `email` to the Google address so the first Google sign-in claims it.
+- `auth.users` into `users`: Supabase's bcrypt `encrypted_password` becomes
+  `password_hash` as it is (the old password keeps working), a Google identity becomes
+  `google_sub`. `--rename old=new` gives an account a new email.
+- Every table: the users' plants and rules (built-in ones are already in the new
+  database), beds, plantings, tasks with their calendar event ids, task links, photos,
+  preferences and the lookup cache. Uploaded photo files are downloaded from Supabase
+  Storage into `PHOTO_DIR` under the same paths (needs `SUPABASE_SERVICE_ROLE_KEY`).
+- The Google Calendar connection only with `--with-calendar`: copying its refresh token
+  lets the new app sync to the same calendar, so it belongs to the cutover, not to trials.
+
+The old database is opened read-only (server-side `default_transaction_read_only` and a
+read-only transaction, which is also one consistent snapshot). The target is written in one
+transaction; it must have no accounts, so the import can't mix with data already there.
+It refuses source columns the new database has no place for, then reads every copied row
+back and compares it column by column with the old one, failing on any difference.
+`--dry-run` does all of it and rolls back.
+
+Tried on the real data (into a scratch database, `samwise_import`): 2 accounts, 11 own
+plants and 12 rules, 4 beds, 24 plantings, 49 tasks with 70 links, 22 photos (links and
+Wikimedia pictures; no uploaded files), 2 preferences and 16 cached lookups, all read back
+equal. Signing in with the old development password worked, the screens showed the real
+garden, and the nightly top-up added no task: the new task engine agrees with the old one.
+
+**Account linking (decided):** at the cutover, run the import with
+`--rename dev@samwise.local=<the owner's Google address>`. The first Google sign-in with
+that (verified) address then claims the account with all its data. `preview@samwise.local`
+is imported as it is; with password login off in production, nobody can sign in to it.
 
 ### Phase 7: production
 

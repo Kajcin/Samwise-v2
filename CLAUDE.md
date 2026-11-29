@@ -39,7 +39,8 @@ up to date when a phase is done or a decision changes.
 ## Data safety
 
 - **Never write to the old Samwise database** (`127.0.0.1:54322`). It holds the owner's
-  real data and has no backup. The import script only reads from it.
+  real data and has no backup. The import script only reads from it, in a read-only
+  session.
 - Never run `docker compose down -v` or delete the `samwise-db` volume; it will hold real
   data after the import.
 - Automated tests use the `samwise_test` database only, never `samwise`.

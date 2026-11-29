@@ -3,7 +3,8 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [vue()],
+  // Absolute URLs (/logo.svg) are files in public/, served as they are.
+  plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
   server: {
     port: 5173,
     // The API runs on its own port in development; in production a reverse proxy serves both.

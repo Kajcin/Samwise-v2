@@ -25,7 +25,16 @@
     "devTitle": "Přihlášení pro lokální vývoj",
     "email": "E-mail",
     "password": "Heslo",
-    "signIn": "Přihlásit se"
+    "signIn": "Přihlásit se",
+    "errors": {
+      "state": "Přihlášení trvalo příliš dlouho, nebo bylo zahájeno v jiném okně. Zkuste to prosím znovu.",
+      "google": "Google vás nepřihlásil. Zkuste to prosím znovu.",
+      "email_unverified": "E-mailová adresa vašeho účtu Google zatím není ověřená. Ověřte ji u Googlu a přihlaste se znovu.",
+      "not_allowed": "S tímto účtem Google nelze založit účet v Samwise. Požádejte majitele, aby vás pustil dál.",
+      "account_conflict": "Tato e-mailová adresa už patří účtu propojenému s jiným účtem Google.",
+      "wrong_email_or_password": "Nesprávný e-mail nebo heslo.",
+      "failed": "Přihlášení se nepovedlo. Běží server Samwise?"
+    }
   },
   "taskTypes": {
     "seed_start": "Výsev",

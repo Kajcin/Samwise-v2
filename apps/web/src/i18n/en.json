@@ -25,7 +25,16 @@
     "devTitle": "Local development sign-in",
     "email": "Email",
     "password": "Password",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "errors": {
+      "state": "Signing in took too long or was started in another window. Please try again.",
+      "google": "Google didn’t sign you in. Please try again.",
+      "email_unverified": "Your Google account’s email address isn’t verified yet. Verify it with Google, then sign in again.",
+      "not_allowed": "This Google account can’t create a Samwise account. Ask the owner to let you in.",
+      "account_conflict": "This email address already belongs to an account linked to another Google account.",
+      "wrong_email_or_password": "Wrong email or password.",
+      "failed": "Signing in failed. Is the Samwise server running?"
+    }
   },
   "taskTypes": {
     "seed_start": "Seed start",

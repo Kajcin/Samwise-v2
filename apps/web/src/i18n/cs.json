@@ -467,7 +467,7 @@
         "check": "Připojení kalendáře se nepodařilo ověřit: {detail}",
         "unreachableConnect": "Server Samwise není dostupný, Kalendář Google proto nebyl připojen. Zkuste to prosím za chvíli znovu.",
         "unreachableDisconnect": "Server Samwise není dostupný, Kalendář Google proto zůstává připojený. Zkuste to prosím za chvíli znovu.",
-        "devHint": "(Lokální vývoj: běží „npx supabase functions serve“?)",
+        "devHint": "(Lokální vývoj: běží API? Spusťte ho příkazem „pnpm dev“.)",
         "access_denied": "Přístup ke kalendáři jste nepovolili, takže se nic nepřipojilo.",
         "state_mismatch": "Odpověď Googlu neodpovídá této relaci prohlížeče. Zkuste se prosím připojit znovu.",
         "google_rejected_code": "Google přihlášení nepřijal (mohlo vypršet). Zkuste se prosím připojit znovu.",

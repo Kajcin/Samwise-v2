@@ -1,0 +1,256 @@
+// The catalog's pure functions. Ports of the pure parts of the Angular app's
+// plant-catalog-list, plant-detail and plant-photos specs.
+import { describe, it, expect } from 'vitest';
+import type { Plant } from '@samwise/shared';
+import { parseNumberInput } from '../core/number-input';
+import { msg } from '../i18n';
+import { filterPlants, validateNewPlantForm } from './catalog-list';
+import {
+  formToChanges,
+  linkHost,
+  validateCareRuleForm,
+  validatePlantForm,
+  type PlantForm,
+} from './plant-detail';
+import { wikipediaQuery } from './photos';
+
+function plant(overrides: Partial<Plant>): Plant {
+  return {
+    id: 'x',
+    user_id: null,
+    name: 'X',
+    name_cs: null,
+    species: null,
+    sun_requirements: 'full_sun',
+    watering_frequency_days: 2,
+    notes: null,
+    notes_cs: null,
+    source_url: null,
+    life_cycle: null,
+    growth_form: null,
+    uses: [],
+    flowering_months: [],
+    harvest_months: [],
+    ...overrides,
+  };
+}
+
+const plants: Plant[] = [
+  plant({ id: '1', name: 'Tomato' }),
+  plant({ id: '2', name: 'Basil' }),
+  plant({ id: '3', user_id: 'me', name: 'My Chili', watering_frequency_days: 3 }),
+];
+
+describe('filterPlants', () => {
+  it('returns all plants when query is empty', () => {
+    expect(filterPlants(plants, '')).toEqual(plants);
+  });
+
+  it('matches by case-insensitive substring of name', () => {
+    expect(filterPlants(plants, 'bas').map((p) => p.name)).toEqual(['Basil']);
+  });
+
+  it('ignores surrounding whitespace in the query', () => {
+    expect(filterPlants(plants, '  CHILI ').map((p) => p.name)).toEqual(['My Chili']);
+  });
+
+  it('returns an empty array when nothing matches', () => {
+    expect(filterPlants(plants, 'zzz')).toEqual([]);
+  });
+});
+
+describe('validateNewPlantForm', () => {
+  it('requires a name', () => {
+    expect(validateNewPlantForm('  ', 'full_sun')).toEqual(msg('catalog.errors.nameRequired'));
+  });
+
+  it('requires a sun requirement', () => {
+    expect(validateNewPlantForm('Kale', null)).toEqual(msg('catalog.errors.sunRequired'));
+  });
+
+  it('accepts a valid form', () => {
+    expect(validateNewPlantForm('Kale', 'full_sun')).toBeNull();
+  });
+});
+
+describe('validateCareRuleForm', () => {
+  it('requires offset_days when timing_type is offset_from_planting', () => {
+    expect(validateCareRuleForm('offset_from_planting', null, null)).toEqual(
+      msg('plant.errors.offsetRequired'),
+    );
+  });
+
+  it('requires recurrence_days when timing_type is recurring', () => {
+    expect(validateCareRuleForm('recurring', null, null)).toEqual(
+      msg('plant.errors.recurrenceRequired'),
+    );
+  });
+
+  it('rejects a negative or fractional offset', () => {
+    expect(validateCareRuleForm('offset_from_planting', -1, null)).toEqual(
+      msg('plant.errors.offsetInvalid'),
+    );
+    expect(validateCareRuleForm('offset_from_planting', 1.5, null)).toEqual(
+      msg('plant.errors.offsetInvalid'),
+    );
+  });
+
+  it('rejects a recurrence shorter than one day', () => {
+    expect(validateCareRuleForm('recurring', null, 0)).toEqual(
+      msg('plant.errors.recurrenceInvalid'),
+    );
+  });
+
+  it('accepts a valid offset rule, including planting day', () => {
+    expect(validateCareRuleForm('offset_from_planting', 10, null)).toBeNull();
+    expect(validateCareRuleForm('offset_from_planting', 0, null)).toBeNull();
+  });
+
+  it('requires the month for a yearly rule (and nothing else)', () => {
+    expect(validateCareRuleForm('yearly', null, null, null)).toEqual(
+      msg('plant.errors.monthRequired'),
+    );
+    expect(validateCareRuleForm('yearly', null, null, 7)).toBeNull();
+  });
+
+  it('accepts a valid recurring rule', () => {
+    expect(validateCareRuleForm('recurring', null, 14)).toBeNull();
+  });
+});
+
+describe('validatePlantForm', () => {
+  const valid: PlantForm = {
+    name: 'Catmint',
+    species: '',
+    sun: 'full_sun',
+    wateringDays: null,
+    floweringMonths: [],
+    harvestMonths: [],
+    notes: '',
+    sourceUrl: '',
+    lifeCycle: null,
+    growthForm: null,
+    uses: [],
+  };
+
+  it('accepts a plant with only a name and sun', () => {
+    expect(validatePlantForm(valid)).toBeNull();
+  });
+
+  it('requires a name and sun', () => {
+    expect(validatePlantForm({ ...valid, name: ' ' })).toEqual(msg('catalog.errors.nameRequired'));
+    expect(validatePlantForm({ ...valid, sun: '' })).toEqual(msg('catalog.errors.sunRequired'));
+  });
+
+  it('wants watering as whole days from 1 to 365', () => {
+    expect(validatePlantForm({ ...valid, wateringDays: 0 })).toEqual(
+      msg('plant.errors.wateringInvalid'),
+    );
+    expect(validatePlantForm({ ...valid, wateringDays: 2.5 })).toEqual(
+      msg('plant.errors.wateringInvalid'),
+    );
+    expect(validatePlantForm({ ...valid, wateringDays: 366 })).toEqual(
+      msg('plant.errors.wateringInvalid'),
+    );
+    expect(validatePlantForm({ ...valid, wateringDays: 7 })).toBeNull();
+  });
+
+  it('accepts any months as seasons, e.g. two harvests or flowering over the new year', () => {
+    expect(
+      validatePlantForm({ ...valid, harvestMonths: [4, 5, 9, 10], floweringMonths: [1, 2, 12] }),
+    ).toBeNull();
+  });
+
+  it('accepts only web addresses as the source link', () => {
+    for (const bad of ['loukykvet.cz', 'javascript:alert(1)', 'ftp://x.cz', 'https://a b.cz']) {
+      expect(validatePlantForm({ ...valid, sourceUrl: bad }), bad).toEqual(
+        msg('plant.errors.sourceUrlInvalid'),
+      );
+    }
+    expect(
+      validatePlantForm({
+        ...valid,
+        sourceUrl: ' https://www.loukykvet.cz/obchod/2166-santa-walkers-low ',
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('formToChanges', () => {
+  it('trims texts and stores empty ones as missing', () => {
+    expect(
+      formToChanges({
+        name: ' Catmint ',
+        species: ' ',
+        sun: 'full_sun',
+        wateringDays: 7,
+        floweringMonths: [5, 6],
+        harvestMonths: [8],
+        notes: '  ',
+        sourceUrl: ' https://x.cz/a ',
+        lifeCycle: 'perennial',
+        growthForm: 'subshrub',
+        uses: ['herb', 'ornamental'],
+      }),
+    ).toEqual({
+      name: 'Catmint',
+      species: null,
+      sun_requirements: 'full_sun',
+      watering_frequency_days: 7,
+      flowering_months: [5, 6],
+      harvest_months: [8],
+      notes: null,
+      source_url: 'https://x.cz/a',
+      life_cycle: 'perennial',
+      growth_form: 'subshrub',
+      uses: ['herb', 'ornamental'],
+    });
+  });
+
+  it('drops the life cycle of shrubs and trees', () => {
+    const form: PlantForm = {
+      name: 'Currant',
+      species: '',
+      sun: 'partial_shade',
+      wateringDays: null,
+      floweringMonths: [],
+      harvestMonths: [],
+      notes: '',
+      sourceUrl: '',
+      lifeCycle: 'perennial',
+      growthForm: 'shrub',
+      uses: ['fruit'],
+    };
+    expect(formToChanges(form).life_cycle).toBeNull();
+    expect(formToChanges({ ...form, growthForm: 'tree' }).life_cycle).toBeNull();
+    expect(formToChanges({ ...form, growthForm: 'climber' }).life_cycle).toBe('perennial');
+  });
+});
+
+describe('linkHost', () => {
+  it('shows a link by its site', () => {
+    expect(linkHost('https://www.loukykvet.cz/obchod/2166-santa-walkers-low')).toBe(
+      'www.loukykvet.cz',
+    );
+  });
+});
+
+describe('parseNumberInput', () => {
+  it('treats an empty field as no value (not 0)', () => {
+    expect(parseNumberInput('')).toBeNull();
+    expect(parseNumberInput('  ')).toBeNull();
+  });
+
+  it('parses numbers', () => {
+    expect(parseNumberInput('14')).toBe(14);
+    expect(parseNumberInput('0')).toBe(0);
+  });
+});
+
+describe('wikipediaQuery', () => {
+  it('searches by the Latin name without the cultivar, else by the name', () => {
+    expect(wikipediaQuery("Nepeta racemosa 'Walker's Low'", 'Šanta')).toBe('Nepeta racemosa');
+    expect(wikipediaQuery(null, 'Šalvěj')).toBe('Šalvěj');
+    expect(wikipediaQuery('  ', 'Šalvěj')).toBe('Šalvěj');
+  });
+});

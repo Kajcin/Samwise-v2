@@ -475,7 +475,7 @@
         "check": "Couldn’t check the calendar connection: {detail}",
         "unreachableConnect": "Samwise’s server couldn’t be reached, so Google Calendar wasn’t connected. Please try again in a moment.",
         "unreachableDisconnect": "Samwise’s server couldn’t be reached, so Google Calendar is still connected. Please try again in a moment.",
-        "devHint": "(Local development: is “npx supabase functions serve” running?)",
+        "devHint": "(Local development: is the API running? Start it with “pnpm dev”.)",
         "access_denied": "You didn’t allow calendar access, so nothing was connected.",
         "state_mismatch": "Google’s response didn’t match this browser session. Please try connecting again.",
         "google_rejected_code": "Google didn’t accept the sign-in (it may have expired). Please try connecting again.",

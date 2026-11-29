@@ -1,0 +1,479 @@
+// The catalog list page. Port of the Angular app's plant-catalog-list.component.spec.ts,
+// with the API faked behind fetch.
+import type { Plant, PlantCandidate, PlantPhoto } from '@samwise/shared';
+import type { VueWrapper } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useConfirm, type ConfirmOptions } from '../core/confirm/confirm';
+import { fakeApi, mountPage, reply, settle, type Endpoint } from '../test-utils';
+import CatalogListView from './CatalogListView.vue';
+import { plant } from './fixtures';
+
+const tomato = plant({
+  id: 'p1',
+  name: 'Tomato',
+  name_cs: 'Rajče',
+  life_cycle: 'annual',
+  uses: ['vegetable'],
+  harvest_months: [7, 8, 9],
+  flowering_months: [6],
+});
+const basil = plant({ id: 'p2', name: 'Basil', life_cycle: 'annual', uses: ['herb'] });
+const sage = plant({
+  id: 'p3',
+  user_id: 'me',
+  name: 'My Sage',
+  watering_frequency_days: 3,
+  life_cycle: 'perennial',
+  growth_form: 'subshrub',
+  uses: ['herb', 'ornamental'],
+  flowering_months: [5, 6, 7],
+});
+const plants = [tomato, basil, sage];
+
+const candidate: PlantCandidate = {
+  wikidata_id: 'Q2319755',
+  name: "Šanta Walker's Low",
+  latin_name: "Nepeta racemosa 'Walker's Low'",
+  rank: 'species',
+  cultivar: "Walker's Low",
+  article_title: 'Šanta hroznovitá',
+  description: 'Šanta hroznovitá je vytrvalá bylina.',
+  url: 'https://cs.wikipedia.org/wiki/%C5%A0anta_hroznovit%C3%A1',
+  language: 'en',
+  image: {
+    url: 'https://upload.wikimedia.org/nepeta.jpg',
+    author: 'Jane Doe',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Nepeta.jpg',
+  },
+};
+
+async function render(extra: Record<string, Endpoint> = {}, list: Plant[] = plants) {
+  const api = fakeApi({
+    'GET /api/plants': list,
+    'GET /api/photos/main': [],
+    ...extra,
+  });
+  const routes = [
+    { path: '/plants', component: CatalogListView },
+    { path: '/plants/:id', component: { template: '<div class="plant-page" />' } },
+  ];
+  const { wrapper, router } = await mountPage(CatalogListView, {
+    routes,
+    path: '/plants',
+    user: { id: 'me', email: 'a@example.com' },
+  });
+  const ask = vi.fn<(o: ConfirmOptions) => Promise<boolean>>().mockResolvedValue(true);
+  useConfirm().ask = ask;
+  return { wrapper, router, api, ask };
+}
+
+const names = (w: VueWrapper) => w.findAll('.list-group-item .plant-main a').map((a) => a.text());
+const search = async (w: VueWrapper, value: string) => w.find('#plant-search').setValue(value);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+describe('CatalogListView', () => {
+  it('lists plants by name and offers cloning only for built-in plants', async () => {
+    const { wrapper } = await render();
+    expect(names(wrapper)).toEqual(['Basil', 'My Sage', 'Tomato']);
+    const rows = wrapper.findAll('.list-group-item');
+    expect(rows[0]!.find('button.clone').exists()).toBe(true);
+    expect(rows[1]!.find('button.clone').exists()).toBe(false);
+    expect(rows[1]!.text()).toContain('yours');
+  });
+
+  it('filters the list as the user types, also by the Czech name', async () => {
+    const { wrapper } = await render();
+    await search(wrapper, 'bas');
+    expect(names(wrapper)).toEqual(['Basil']);
+    await search(wrapper, '  RAJ ');
+    expect(names(wrapper)).toEqual(['Tomato']);
+  });
+
+  describe('filters', () => {
+    it('open in a panel from the Filters button, grouped by life cycle, growth form and use', async () => {
+      const { wrapper } = await render();
+      const toggle = wrapper.find('button.filters-toggle');
+      expect(wrapper.find('#catalog-filters').exists()).toBe(false);
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-expanded')).toBe('true');
+      expect(wrapper.findAll('#catalog-filters legend').map((l) => l.text())).toEqual([
+        'Life cycle',
+        'Growth form',
+        'Use',
+      ]);
+      await wrapper.find('button.close-filters').trigger('click');
+      expect(wrapper.find('#catalog-filters').exists()).toBe(false);
+    });
+
+    it('match any value within a group and every group that has values', async () => {
+      const { wrapper } = await render();
+      await wrapper.find('button.filters-toggle').trigger('click');
+      const pill = (label: string) =>
+        wrapper.findAll('.filter-pill').find((b) => b.text() === label.toLowerCase())!;
+
+      await pill('Herb').trigger('click');
+      expect(pill('Herb').attributes('aria-pressed')).toBe('true');
+      expect(names(wrapper)).toEqual(['Basil', 'My Sage']);
+      await pill('Vegetable').trigger('click');
+      expect(names(wrapper)).toEqual(['Basil', 'My Sage', 'Tomato']);
+      await pill('Perennial').trigger('click');
+      expect(names(wrapper)).toEqual(['My Sage']);
+    });
+
+    it('show the active ones as chips that remove them, and can all be cleared', async () => {
+      const { wrapper } = await render();
+      await wrapper.find('button.filters-toggle').trigger('click');
+      const pill = (label: string) =>
+        wrapper.findAll('.filter-pill').find((b) => b.text() === label.toLowerCase())!;
+      await pill('Herb').trigger('click');
+      await pill('Annual').trigger('click');
+
+      expect(wrapper.find('.filter-count').text()).toContain('2');
+      expect(wrapper.findAll('.active-filters .filter-chip').map((c) => c.text())).toEqual([
+        'annual',
+        'herb',
+      ]);
+      expect(wrapper.find('.shown-count').text()).toBe('Showing 1 of 3 plants');
+
+      await wrapper.find('.active-filters .filter-chip').trigger('click'); // removes "Annual"
+      expect(names(wrapper)).toEqual(['Basil', 'My Sage']);
+      await wrapper.find('button.clear-filters').trigger('click');
+      expect(wrapper.find('.active-filters').exists()).toBe(false);
+      expect(names(wrapper)).toHaveLength(3);
+    });
+
+    it('say so when no plant matches', async () => {
+      const { wrapper } = await render();
+      await wrapper.find('button.filters-toggle').trigger('click');
+      await wrapper
+        .findAll('.filter-pill')
+        .find((b) => b.text() === 'bulb')!
+        .trigger('click');
+      expect(wrapper.find('.no-filter-matches').exists()).toBe(true);
+    });
+  });
+
+  it('rows show the chips, the sun, the watering and the flowering months; edible plants the harvest', async () => {
+    const { wrapper } = await render();
+    const row = (name: string) =>
+      wrapper.findAll('.list-group-item').find((r) => r.find('.plant-main a').text() === name)!;
+
+    const sageRow = row('My Sage');
+    expect(sageRow.find('.life-cycle-chip').text()).toBe('perennial');
+    expect(sageRow.findAll('.icon-only').map((c) => c.attributes('title'))).toEqual([
+      'subshrub',
+      'herb',
+      'ornamental',
+    ]);
+    expect(sageRow.find('.fact-sun [role=img]').attributes('aria-label')).toBe('Full sun');
+    expect(sageRow.find('.fact-water').text()).toContain('3 d');
+    expect(sageRow.find('.strip').attributes('aria-label')).toBe('Flowering: May to July');
+
+    expect(row('Tomato').find('.strip').attributes('aria-label')).toBe(
+      'Harvest: July to September',
+    );
+  });
+
+  it('shows a validation error instead of saving a plant without a sun requirement', async () => {
+    const { wrapper, api } = await render();
+    await wrapper.find('button.add-plant').trigger('click');
+    await wrapper.find('#new-plant-name').setValue('Kale');
+    await wrapper.find('form.add-plant-form').trigger('submit');
+    expect(wrapper.find('form.add-plant-form [role=alert]').text()).toBe(
+      'Sun requirement is required.',
+    );
+    expect(api.callsTo('POST /api/plants')).toHaveLength(0);
+  });
+
+  it('saves a valid custom plant and opens it', async () => {
+    const kale = plant({ id: 'p9', user_id: 'me', name: 'Kale' });
+    const { wrapper, router, api } = await render({ 'POST /api/plants': kale });
+    await wrapper.find('button.add-plant').trigger('click');
+    await wrapper.find('#new-plant-name').setValue(' Kale ');
+    await wrapper.find('#new-plant-sun').setValue('partial_shade');
+    await wrapper.find('#new-plant-growth-form').setValue('shrub');
+    await wrapper.find('#new-plant-use-vegetable').setValue(true);
+    await wrapper.find('form.add-plant-form').trigger('submit');
+    await settle();
+
+    expect(api.callsTo('POST /api/plants')[0]!.body).toEqual({
+      name: 'Kale',
+      species: null,
+      sun_requirements: 'partial_shade',
+      watering_frequency_days: null,
+      notes: null,
+      source_url: null,
+      life_cycle: null,
+      growth_form: 'shrub',
+      uses: ['vegetable'],
+    });
+    expect(router.currentRoute.value.path).toBe('/plants/p9');
+  });
+
+  it('adds plants in a dialog opened from the top of the page; closing it drops what was typed', async () => {
+    const { wrapper } = await render();
+    await wrapper.find('button.add-plant').trigger('click');
+    expect(wrapper.find('[role=dialog] .modal-title').text()).toBe('Add a custom plant');
+    await wrapper.find('#new-plant-name').setValue('Kale');
+    await wrapper.find('button.close-dialog').trigger('click');
+    expect(wrapper.find('[role=dialog]').exists()).toBe(false);
+    await wrapper.find('button.add-plant').trigger('click');
+    expect((wrapper.find('#new-plant-name').element as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps the save button busy while a new plant is saved, so it can’t be saved twice', async () => {
+    let finish!: (p: Plant) => void;
+    const { wrapper } = await render({
+      'POST /api/plants': () => new Promise<Plant>((resolve) => (finish = resolve)),
+    });
+    await wrapper.find('button.add-plant').trigger('click');
+    await wrapper.find('#new-plant-name').setValue('Kale');
+    await wrapper.find('#new-plant-sun').setValue('full_sun');
+    await wrapper.find('form.add-plant-form').trigger('submit');
+    await settle();
+    const save = wrapper.find('form.add-plant-form button[type=submit]');
+    expect((save.element as HTMLButtonElement).disabled).toBe(true);
+    expect(save.attributes('aria-busy')).toBe('true');
+    finish(plant({ id: 'p9', user_id: 'me', name: 'Kale' }));
+    await settle();
+  });
+
+  describe('deleting', () => {
+    const deleteSage = (w: VueWrapper) => w.find('button.delete-plant').trigger('click');
+
+    it('deletes your own plant with the ✕, after confirmation', async () => {
+      const { wrapper, api, ask } = await render({
+        'GET /api/plants/:id/deletion-check': { active_beds: [], completed_tasks: 0 },
+        'DELETE /api/plants/:id': undefined,
+      });
+      expect(wrapper.findAll('button.delete-plant')).toHaveLength(1); // only your own plant
+      await deleteSage(wrapper);
+      await settle();
+      expect(ask.mock.calls[0]![0].message).toBe(
+        '“My Sage” will be deleted, together with its care rules.',
+      );
+      expect(api.callsTo('DELETE /api/plants/:id')[0]!.path).toBe('/api/plants/p3');
+      expect(names(wrapper)).toEqual(['Basil', 'Tomato']);
+    });
+
+    it('keeps the plant when the deletion is cancelled', async () => {
+      const { wrapper, api, ask } = await render({
+        'GET /api/plants/:id/deletion-check': { active_beds: [], completed_tasks: 0 },
+      });
+      ask.mockResolvedValue(false);
+      await deleteSage(wrapper);
+      await settle();
+      expect(api.callsTo('DELETE /api/plants/:id')).toHaveLength(0);
+      expect(names(wrapper)).toHaveLength(3);
+    });
+
+    it('says which beds a plant is in instead of asking to delete it', async () => {
+      const { wrapper, ask } = await render({
+        'GET /api/plants/:id/deletion-check': { active_beds: ['Herbs'], completed_tasks: 0 },
+      });
+      await deleteSage(wrapper);
+      await settle();
+      expect(ask).not.toHaveBeenCalled();
+      expect(wrapper.find('[role=alert]').text()).toContain('Herbs');
+    });
+
+    it('mentions the completed tasks of past plantings that go with the plant', async () => {
+      const { wrapper, ask } = await render({
+        'GET /api/plants/:id/deletion-check': { active_beds: [], completed_tasks: 3 },
+        'DELETE /api/plants/:id': undefined,
+      });
+      await deleteSage(wrapper);
+      await settle();
+      expect(ask.mock.calls[0]![0].message).toContain('3 completed tasks');
+    });
+
+    it('explains it when the plant got planted in the meantime', async () => {
+      const { wrapper } = await render({
+        'GET /api/plants/:id/deletion-check': { active_beds: [], completed_tasks: 0 },
+        'DELETE /api/plants/:id': reply(409, { error: 'plant_in_garden', beds: ['Herbs'] }),
+      });
+      await deleteSage(wrapper);
+      await settle();
+      expect(wrapper.find('[role=alert]').text()).toContain('Herbs');
+      expect(names(wrapper)).toHaveLength(3);
+    });
+  });
+
+  it('copies a built-in plant to customize it, and opens the copy', async () => {
+    const copy = plant({ id: 'p7', user_id: 'me', name: 'Basil' });
+    const { wrapper, router, api } = await render({ 'POST /api/plants/:id/copy': copy });
+    await wrapper.find('button.clone').trigger('click');
+    await settle();
+    expect(api.callsTo('POST /api/plants/:id/copy')[0]).toMatchObject({
+      path: '/api/plants/p2/copy',
+      body: { lang: 'en' },
+    });
+    expect(router.currentRoute.value.path).toBe('/plants/p7');
+  });
+
+  it('shows an error when the catalog fails to load', async () => {
+    const { wrapper } = await render({
+      'GET /api/plants': reply(500, { error: 'internal_error' }),
+    });
+    expect(wrapper.find('[role=alert]').text()).toContain('Could not load plants');
+  });
+
+  describe('the web lookup', () => {
+    it('is offered once at least two letters are typed', async () => {
+      const { wrapper } = await render();
+      expect(wrapper.find('button.lookup').exists()).toBe(false);
+      await search(wrapper, 'š');
+      expect(wrapper.find('button.lookup').exists()).toBe(false);
+      await search(wrapper, 'ša');
+      expect(wrapper.find('button.lookup').text()).toContain('ša');
+    });
+
+    it('shows what Wikipedia has, with the rank, the cultivar note and the source', async () => {
+      const { wrapper, api } = await render({
+        'GET /api/plant-lookup': { candidates: [candidate], cached: false },
+      });
+      await search(wrapper, "šanta walker's low");
+      await wrapper.find('button.lookup').trigger('click');
+      await settle();
+
+      expect(api.callsTo('GET /api/plant-lookup')[0]!.query).toEqual({
+        query: "šanta walker's low",
+        language: 'en',
+      });
+      const result = wrapper.find('.lookup-results .candidate');
+      expect(result.text()).toContain("Šanta Walker's Low");
+      expect(result.find('.badge').text()).toBe('species');
+      expect(result.find('.cultivar-note').text()).toContain("Walker's Low");
+      expect(result.find('a').attributes('href')).toBe(candidate.url);
+      // Not "no plant matches": the lookup's results are below.
+      expect(wrapper.find('.no-matches').text()).toBeTruthy();
+    });
+
+    it('shows a spinner while the web search runs, and no empty message', async () => {
+      let finish!: (v: unknown) => void;
+      const { wrapper } = await render({
+        'GET /api/plant-lookup': () => new Promise((resolve) => (finish = resolve)),
+      });
+      await search(wrapper, 'xyz');
+      await wrapper.find('button.lookup').trigger('click');
+      await settle();
+      expect(wrapper.find('.lookup-loading').text()).toContain('Searching Wikipedia');
+      expect(wrapper.find('button.lookup').attributes('aria-busy')).toBe('true');
+      expect(wrapper.find('.no-matches').exists()).toBe(false);
+      finish({ candidates: [], cached: false });
+      await settle();
+      expect(wrapper.find('.lookup-loading').exists()).toBe(false);
+      expect(wrapper.find('.no-results').exists()).toBe(true);
+    });
+
+    it('looks up on Enter in the search box too', async () => {
+      const { wrapper, api } = await render({
+        'GET /api/plant-lookup': { candidates: [], cached: true },
+      });
+      await search(wrapper, 'kale');
+      await wrapper.find('#plant-search').trigger('keydown', { key: 'Enter' });
+      await settle();
+      expect(api.callsTo('GET /api/plant-lookup')).toHaveLength(1);
+    });
+
+    it('pre-fills the form from a result, and saves only after the user picks the sun', async () => {
+      const created = plant({ id: 'p8', user_id: 'me', name: candidate.name });
+      const { wrapper, api } = await render({
+        'GET /api/plant-lookup': { candidates: [candidate], cached: false },
+        'POST /api/plants': created,
+        'POST /api/plants/:id/photos': { id: 'ph1' },
+      });
+      await search(wrapper, 'šanta');
+      await wrapper.find('button.lookup').trigger('click');
+      await settle();
+      await wrapper.find('.lookup-results button.use').trigger('click');
+
+      expect((wrapper.find('#new-plant-name').element as HTMLInputElement).value).toBe(
+        candidate.name,
+      );
+      expect((wrapper.find('#new-plant-species').element as HTMLInputElement).value).toBe(
+        candidate.latin_name,
+      );
+      expect((wrapper.find('#new-plant-notes').element as HTMLTextAreaElement).value).toContain(
+        candidate.description,
+      );
+      expect(wrapper.find('.prefill-notice').exists()).toBe(true);
+
+      await wrapper.find('form.add-plant-form').trigger('submit');
+      expect(api.callsTo('POST /api/plants')).toHaveLength(0); // no sun yet
+      await wrapper.find('#new-plant-sun').setValue('full_sun');
+      await wrapper.find('form.add-plant-form').trigger('submit');
+      await settle();
+
+      expect(api.callsTo('POST /api/plants')[0]!.body).toMatchObject({
+        name: candidate.name,
+        species: candidate.latin_name,
+        source_url: candidate.url,
+      });
+      // The article's picture becomes the plant's photo, with its credit.
+      expect(api.callsTo('POST /api/plants/:id/photos')[0]).toMatchObject({
+        path: '/api/plants/p8/photos',
+        body: {
+          kind: 'wikimedia',
+          url: candidate.image!.url,
+          attribution: {
+            author: 'Jane Doe',
+            license: 'CC BY-SA 4.0',
+            licenseUrl: candidate.image!.licenseUrl,
+            sourceUrl: candidate.image!.sourceUrl,
+          },
+        },
+      });
+    });
+
+    it('clears the pre-filled fields on request', async () => {
+      const { wrapper } = await render({
+        'GET /api/plant-lookup': { candidates: [candidate], cached: false },
+      });
+      await search(wrapper, 'šanta');
+      await wrapper.find('button.lookup').trigger('click');
+      await settle();
+      await wrapper.find('.lookup-results button.use').trigger('click');
+      await wrapper.find('.prefill-notice button').trigger('click');
+      expect(wrapper.find('.prefill-notice').exists()).toBe(false);
+      expect(wrapper.find('#new-plant-species').exists()).toBe(false);
+    });
+
+    it("says when Samwise's server can't be reached, or Wikipedia failed", async () => {
+      const { wrapper } = await render();
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+      await search(wrapper, 'kale');
+      await wrapper.find('button.lookup').trigger('click');
+      await settle();
+      expect(wrapper.find('.lookup-error').text()).toContain('couldn’t be reached');
+
+      fakeApi({ 'GET /api/plant-lookup': reply(502, { error: 'lookup_failed' }) });
+      await wrapper.find('button.lookup').trigger('click');
+      await settle();
+      expect(wrapper.find('.lookup-error').text()).toContain('search on Wikipedia failed');
+    });
+  });
+
+  it('shows each plant’s main photo as a thumbnail, and a placeholder without one', async () => {
+    const photo = { plant_id: 'p2', display_url: 'https://example.com/basil.jpg' } as PlantPhoto;
+    const { wrapper } = await render({ 'GET /api/photos/main': [photo] });
+    const thumbs = wrapper.findAll('.catalog-thumb');
+    expect(thumbs[0]!.find('img').attributes('src')).toBe('https://example.com/basil.jpg');
+    expect(thumbs[1]!.find('img').exists()).toBe(false);
+
+    await thumbs[0]!.find('img').trigger('error');
+    expect(wrapper.findAll('.catalog-thumb')[0]!.find('img').exists()).toBe(false);
+  });
+
+  it('still lists the plants when the photos can’t be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { wrapper } = await render({ 'GET /api/photos/main': reply(500, { error: 'x' }) });
+    expect(names(wrapper)).toHaveLength(3);
+  });
+});

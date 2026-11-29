@@ -18,8 +18,12 @@ export const routes: RouteRecordRaw[] = [
   { path: '/garden', component: () => import('./garden/GardenView.vue') },
   // New beds are added in a dialog on the garden page; the old page's address opens it.
   { path: '/garden/new', redirect: { path: '/garden', query: { newBed: '1' } } },
-  { path: '/plants', component: () => import('./PendingView.vue') },
-  { path: '/plants/:id', component: () => import('./PendingView.vue'), props: true },
+  { path: '/plants', component: () => import('./plant-catalog/CatalogListView.vue') },
+  {
+    path: '/plants/:id',
+    component: () => import('./plant-catalog/PlantDetailView.vue'),
+    props: true,
+  },
   { path: '/settings', component: () => import('./PendingView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];

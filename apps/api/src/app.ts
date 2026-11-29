@@ -95,7 +95,8 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
     }
   });
 
-  app.get('/api/health', async (): Promise<HealthResponse> => {
+  // Polled by the container's health check every 30 s: not worth a log line each time.
+  app.get('/api/health', { logLevel: 'warn' }, async (): Promise<HealthResponse> => {
     try {
       await sql`select 1`.execute(db);
       return { status: 'ok', database: 'ok' };

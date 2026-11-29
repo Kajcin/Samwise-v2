@@ -38,3 +38,19 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  docker:
+    name: Production images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compose file is valid
+        run: docker compose -f deploy/compose.yml config --quiet
+        env:
+          POSTGRES_PASSWORD: ci
+          SESSION_SECRET: ci-session-secret-that-is-long-enough
+          APP_ORIGIN: https://samwise.example.com
+      - name: Backup scripts parse
+        run: sh -n deploy/backup/backup.sh && sh -n deploy/backup/restore.sh
+      - run: docker build -f docker/api.Dockerfile -t samwise-api .
+      - run: docker build -f docker/web.Dockerfile -t samwise-web .

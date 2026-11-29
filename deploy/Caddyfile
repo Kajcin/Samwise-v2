@@ -1,0 +1,36 @@
+# Serves the web app and passes /api to the API (deploy/compose.yml). Plain HTTP on port 80:
+# HTTPS ends at Cloudflare, which reaches this through the tunnel.
+{
+	admin off
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Pictures may come from anywhere (photos shown from their own sites, Wikimedia);
+		# everything else only from here. Style attributes are used (progress bars).
+		Content-Security-Policy "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv
+		# Built files carry a hash in their name: cache them for good; never the page itself.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control "no-cache"
+		# The app's own addresses (/garden, /plants/…) are all the same page.
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -55,6 +55,12 @@ The first `pnpm db:up` creates two databases: `samwise` for development and
   one) is linked to it on its first sign-in. Set `SIGNUP_ALLOWED_EMAILS` to limit who can
   create a new account.
 
+## Production
+
+`deploy/compose.yml` runs Samwise on one machine with Docker (Postgres, the API, Caddy,
+a Cloudflare Tunnel and nightly backups). [deploy/README.md](deploy/README.md) explains
+setting it up, updating, backups and restoring.
+
 ## Moving the data from the old app
 
 `pnpm --filter @samwise/api import:supabase` copies everything from the old app's local

@@ -1,3 +1,4 @@
+import './zod-config';
 import '@fontsource/grenze-gotisch/500.css';
 import './styles.scss';
 import { createPinia } from 'pinia';

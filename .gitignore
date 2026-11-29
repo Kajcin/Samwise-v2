@@ -19,3 +19,6 @@ apps/api/storage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Production backups (deploy/compose.yml, BACKUP_DIR)
+deploy/backups/

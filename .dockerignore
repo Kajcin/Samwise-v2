@@ -1,0 +1,10 @@
+# Keep the Docker build context small and free of secrets.
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/storage
+deploy/backups
+.git

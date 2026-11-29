@@ -18,14 +18,23 @@ describe('loadConfig', () => {
     });
   });
 
+  const production = { ...base, NODE_ENV: 'production', SIGNUP_ALLOWED_EMAILS: 'a@example.com' };
+
   it('turns password login off by default outside development', () => {
-    expect(loadConfig({ ...base, NODE_ENV: 'production' }).PASSWORD_LOGIN).toBe(false);
+    expect(loadConfig(production).PASSWORD_LOGIN).toBe(false);
   });
 
   it('refuses password login in production', () => {
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production', PASSWORD_LOGIN: 'true' })).toThrow(
+    expect(() => loadConfig({ ...production, PASSWORD_LOGIN: 'true' })).toThrow(
       /PASSWORD_LOGIN: password login is for local development only/,
     );
+  });
+
+  it('wants the sign-up list in production, where the server is open to the internet', () => {
+    expect(() => loadConfig({ ...production, SIGNUP_ALLOWED_EMAILS: '' })).toThrow(
+      /SIGNUP_ALLOWED_EMAILS: list who may create an account/,
+    );
+    expect(loadConfig(production).SIGNUP_ALLOWED_EMAILS).toEqual(['a@example.com']);
   });
 
   it('wants both Google settings or neither', () => {

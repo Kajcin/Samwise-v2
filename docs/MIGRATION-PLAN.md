@@ -231,11 +231,33 @@ garden, and the nightly top-up added no task: the new task engine agrees with th
 that (verified) address then claims the account with all its data. `preview@samwise.local`
 is imported as it is; with password login off in production, nobody can sign in to it.
 
-### Phase 7: production
+### Phase 7: production (done, but for the machine and domain)
 
-A production compose file (Postgres, API, web served by Caddy, Cloudflare Tunnel), Google
-OAuth redirect URIs for the new domain, and **nightly `pg_dump` backups**. The old setup
-had no backup at all. Pick the machine.
+`deploy/compose.yml` runs everything on one machine, built from a checkout of the
+repository (no image registry): Postgres 17 (volume `pgdata`), the API
+(`docker/api.Dockerfile`: tsdown bundle plus production dependencies; applies migrations at
+start; photos on volume `photos`), Caddy serving the built web app and passing `/api` to the
+API (`docker/web.Dockerfile`, `deploy/Caddyfile`, with security headers and a strict CSP),
+Cloudflare Tunnel (profile `tunnel`, token from the dashboard; HTTPS ends at Cloudflare, no
+router port), and the backups. Settings in `deploy/.env` (`deploy/.env.example`); the
+guide is `deploy/README.md`.
+
+**Backups** (`deploy/backup/backup.sh`, the old setup had none): a `pg_dump` every night
+and at start if the day's dump is missing, kept only once `pg_restore` can read it; 14
+daily dumps plus each month's 1st for a year; the uploaded photos copied alongside.
+`restore.sh` restores a dump. `BACKUP_DIR` should be on another disk or a synced folder.
+
+Hardening on the way: production refuses to start without `SIGNUP_ALLOWED_EMAILS`, Zod runs
+without eval in the browser (the CSP forbids it), and health checks aren't logged. CI now
+also builds both images and checks the compose file.
+
+Tried on this PC as a separate stack (`-p samwise-smoke`, port 8090): it built and started
+healthy, the real data restored into it with `restore.sh`, every screen worked through
+Caddy with no browser errors, and a backup restored into an empty database matched row for
+row, uploaded photo included.
+
+Still to do on the real machine: install Docker, fill in `deploy/.env`, create the tunnel
+for the domain, add the Google redirect URIs for it, and start the stack (deploy/README.md).
 
 ### Phase 8: cutover
 

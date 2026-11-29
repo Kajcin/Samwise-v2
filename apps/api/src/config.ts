@@ -57,6 +57,11 @@ const envSchema = z
     message: 'password login is for local development only',
     path: ['PASSWORD_LOGIN'],
   })
+  // A server open to the internet: without the list, any Google account could sign up.
+  .refine((env) => !(env.NODE_ENV === 'production' && env.SIGNUP_ALLOWED_EMAILS.length === 0), {
+    message: 'list who may create an account (comma-separated emails)',
+    path: ['SIGNUP_ALLOWED_EMAILS'],
+  })
   .refine((env) => !env.GOOGLE_CLIENT_ID === !env.GOOGLE_CLIENT_SECRET, {
     message: 'set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
     path: ['GOOGLE_CLIENT_SECRET'],

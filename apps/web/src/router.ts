@@ -13,8 +13,8 @@ declare module 'vue-router' {
 export const routes: RouteRecordRaw[] = [
   // Failed Google sign-ins come back to /login?error=<code>.
   { path: '/login', component: LoginView, meta: { public: true } },
-  { path: '/', component: () => import('./PendingView.vue') },
-  { path: '/tasks', component: () => import('./PendingView.vue') },
+  { path: '/', component: () => import('./tasks/DashboardView.vue') },
+  { path: '/tasks', component: () => import('./tasks/TaskAgendaView.vue') },
   { path: '/garden', component: () => import('./garden/GardenView.vue') },
   // New beds are added in a dialog on the garden page; the old page's address opens it.
   { path: '/garden/new', redirect: { path: '/garden', query: { newBed: '1' } } },

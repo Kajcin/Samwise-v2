@@ -1,6 +1,6 @@
 # Cultivars
 
-Status: phases 1-4 done (the API and the web app's cultivars); phases 5-7 to do.
+Status: phases 1-5 done (cultivars in the API and the app; copying moves them); phases 6-7 to do.
 
 Record which cultivars of a plant you grow ("Hidcote" and "Munstead" lavender), where each
 one is planted, and photos of each. A cultivar shares everything that decides care with its
@@ -93,9 +93,13 @@ source_url}`: the plant may be built-in or the user's own. A duplicate name is
   thumbnail): the plant's main photo, or if only its cultivars have photos, the newest of
   their main photos. New `GET /api/photos/main/cultivars`: each cultivar's main photo.
 - **Tasks**: each place in `GET /api/tasks` gets `cultivar: {id, name} | null`.
-- **Copying** (`POST /api/plants/:id/copy`): in the same transaction, the user's cultivars
-  of the source move to the copy, then `syncPlantTasks` runs for both plants, since the
-  moved plantings now get their tasks from the copy.
+- **Copying** (`POST /api/plants/:id/copy`): copying a built-in plant moves the user's
+  cultivars of it to the copy in the same transaction (one update; their plantings and
+  photos follow by the cascading keys), then `syncPlantTasks` runs for both plants, since
+  the moved plantings now get their tasks from the copy. The built-in plant's upcoming
+  tasks let go of them (events queued; tasks left without plantings deleted); overdue
+  unfinished tasks keep them, so nothing still to do is lost. Copying your own plant
+  moves nothing. The plant page's read-only note says that copying takes your cultivars.
 - **Making a plant a cultivar**: `POST /api/plants/:id/make-cultivar {plant_id, name}`.
   Plant A (one of the user's own) becomes a cultivar of plant B (built-in or own); in one
   transaction:
@@ -169,7 +173,9 @@ Each ends with green tests, a clean build, the UI checked at 1280 and 390 px, an
    cultivar pickers (planting, and a planted cell) and cells (the cultivar's photo, its name
    on a line of its own), the catalog's count and search, `TaskText`. DESIGN.md has the
    open-row pattern and how a cultivar's name is written.
-5. **Copying a plant** moves your cultivars of it to the copy.
+5. **Copying a plant (done)** moves your cultivars of it to the copy; tests in
+   `cultivars.test.ts` (what moves and what stays, the tasks of both plants, the calendar
+   queue, another user's cultivars).
 6. **Plant lookup**: "add as a cultivar of…".
 7. **"Make this a cultivar of…"** (API and web), optional: only once a cultivar has been
    added as a plant of its own.

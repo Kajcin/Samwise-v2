@@ -63,7 +63,13 @@ export function catalogRoutes(deps: { db: Db; now: () => Date; photos: PhotoStor
         reply
           .code(201)
           .send(
-            await catalog.copyPlant(db, userId(request), request.params.plantId, request.body.lang),
+            await catalog.copyPlant(
+              db,
+              userId(request),
+              request.params.plantId,
+              request.body.lang,
+              utcToday(now()),
+            ),
           ),
     );
 

@@ -315,7 +315,7 @@
     "notesLabel": "{type} notes",
     "noRules": "No care rules yet.",
     "noPhoto": "No photo yet",
-    "readOnly": "This is a built-in plant, so its care rules are read-only.",
+    "readOnly": "This is a built-in plant, so its care rules are read-only. Copying it also moves your cultivars of it, with their plantings and photos, to the copy.",
     "addRuleHeading": "Add a care rule",
     "task": "Task",
     "when": "When",

@@ -315,7 +315,7 @@
     "notesLabel": "{type} – poznámky",
     "noRules": "Zatím žádná pravidla péče.",
     "noPhoto": "Zatím bez fotky",
-    "readOnly": "Toto je vestavěná rostlina, její pravidla péče proto nejdou měnit.",
+    "readOnly": "Toto je vestavěná rostlina, její pravidla péče proto nejdou měnit. Kopie si vezme i vaše kultivary této rostliny s jejich výsadbami a fotkami.",
     "addRuleHeading": "Přidat pravidlo péče",
     "task": "Úkon",
     "when": "Kdy",

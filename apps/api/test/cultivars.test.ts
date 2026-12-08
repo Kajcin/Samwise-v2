@@ -1,6 +1,7 @@
 // Cultivars of a plant: adding, listing, renaming and deleting them over HTTP, who can see
 // them, and the database keys that keep a planting's or photo's cultivar to its plant
-// (docs/CULTIVARS-PLAN.md, phases 1-3), plantings of a cultivar, and its photos.
+// (docs/CULTIVARS-PLAN.md, phases 1-3 and 5), plantings of a cultivar, its photos, and
+// copying a built-in plant, which moves your cultivars of it.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -440,6 +441,143 @@ describe('photos of a cultivar', () => {
     expect(await db.selectFrom('plant_photos').selectAll().execute()).toEqual([]);
     expect(readdirSync(photoDir)).not.toContain(a.id); // no file left behind
     expect((await call(b, 'GET', '/api/photos/main/cultivars')).json()).toEqual([]);
+  });
+});
+
+describe('copying a built-in plant', () => {
+  /** The plant ids of the user's tasks, with the cells they cover, from today on. */
+  async function upcomingTasks(userId: string) {
+    const rows = await db
+      .selectFrom('tasks')
+      .leftJoin('task_plantings', 'task_plantings.task_id', 'tasks.id')
+      .select(['tasks.id', 'tasks.plant_id', 'task_plantings.planting_id'])
+      .where('tasks.user_id', '=', userId)
+      .where('tasks.due_date', '>=', TODAY)
+      .execute();
+    return rows;
+  }
+
+  it('moves your cultivars, their plantings and photos to the copy, and their tasks', async () => {
+    const a = await signIn('a@example.com');
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry' });
+    await addCultivar(a, TOMATO, { name: 'Roma' });
+    const { planting: ofCherry } = await plant(a, 'Veg', TOMATO, cherry.id);
+    const { planting: plain } = await plant(a, 'Pots', TOMATO, null);
+    await call(a, 'POST', `/api/plants/${TOMATO}/photos`, {
+      kind: 'link',
+      url: 'https://x.cz/cherry.jpg',
+      cultivar_id: cherry.id,
+    });
+    await call(a, 'POST', `/api/plants/${TOMATO}/photos`, {
+      kind: 'link',
+      url: 'https://x.cz/t.jpg',
+    });
+    // An overdue task still to do keeps the cherry planting.
+    const overdue = await db
+      .insertInto('tasks')
+      .values({ user_id: a.id, plant_id: TOMATO, task_type: 'prune', due_date: '2027-03-20' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('task_plantings')
+      .values({ task_id: overdue.id, planting_id: ofCherry.id })
+      .execute();
+    const b = await signIn('b@example.com');
+    const bsCherry = await addCultivar(b, TOMATO, { name: 'Cherry' });
+
+    const res = await call(a, 'POST', `/api/plants/${TOMATO}/copy`, { lang: 'en' });
+    expect(res.statusCode).toBe(201);
+    const copy = res.json() as Plant;
+
+    const names = (plantId: string, user: User) =>
+      call(user, 'GET', `/api/plants/${plantId}/cultivars`).then((r) =>
+        (r.json() as Cultivar[]).map((c) => c.name),
+      );
+    expect(await names(copy.id, a)).toEqual(['Cherry', 'Roma']);
+    expect(await names(TOMATO, a)).toEqual([]);
+    expect(await names(TOMATO, b)).toEqual(['Cherry']); // another user's stay
+
+    const plantOf = async (plantingId: string) =>
+      (
+        await db
+          .selectFrom('plantings')
+          .select('plant_id')
+          .where('id', '=', plantingId)
+          .executeTakeFirstOrThrow()
+      ).plant_id;
+    expect(await plantOf(ofCherry.id)).toBe(copy.id);
+    expect(await plantOf(plain.id)).toBe(TOMATO); // without a cultivar, it stays
+
+    const photos = await db
+      .selectFrom('plant_photos')
+      .select(['url', 'plant_id'])
+      .orderBy('url')
+      .execute();
+    expect(photos).toEqual([
+      { url: 'https://x.cz/cherry.jpg', plant_id: copy.id },
+      { url: 'https://x.cz/t.jpg', plant_id: TOMATO }, // the plant's own photos stay
+    ]);
+    const bsCherryRow = await db
+      .selectFrom('plant_cultivars')
+      .select('plant_id')
+      .where('id', '=', bsCherry.id)
+      .executeTakeFirstOrThrow();
+    expect(bsCherryRow.plant_id).toBe(TOMATO);
+
+    // Upcoming tasks: the built-in plant's cover only the plain planting, the copy's the cherry.
+    const upcoming = await upcomingTasks(a.id);
+    expect(
+      new Set(upcoming.filter((t) => t.plant_id === TOMATO).map((t) => t.planting_id)),
+    ).toEqual(new Set([plain.id]));
+    expect(
+      new Set(upcoming.filter((t) => t.plant_id === copy.id).map((t) => t.planting_id)),
+    ).toEqual(new Set([ofCherry.id]));
+    expect(upcoming.filter((t) => t.plant_id === copy.id).length).toBeGreaterThan(0);
+    const stillOverdue = await db
+      .selectFrom('task_plantings')
+      .select('planting_id')
+      .where('task_id', '=', overdue.id)
+      .execute();
+    expect(stillOverdue).toEqual([{ planting_id: ofCherry.id }]);
+  });
+
+  it('queues the calendar events of the tasks it moves', async () => {
+    const a = await signIn('a@example.com');
+    await db
+      .insertInto('calendar_credentials')
+      .values({
+        user_id: a.id,
+        refresh_token: 'r',
+        access_token: 'a',
+        expires_at: NOW,
+        calendar_id: 'cal',
+        disconnected_reason: null,
+      })
+      .execute();
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry' });
+    await plant(a, 'Veg', TOMATO, cherry.id);
+    const before = (await upcomingTasks(a.id)).map((t) => t.id);
+    await db.deleteFrom('calendar_outbox').execute();
+
+    const copy = (await call(a, 'POST', `/api/plants/${TOMATO}/copy`, { lang: 'en' })).json();
+
+    const after = (await upcomingTasks(a.id)).map((t) => t.id);
+    const queued = (await db.selectFrom('calendar_outbox').select('task_id').execute()).map(
+      (r) => r.task_id,
+    );
+    // The built-in plant's tasks went (their events are to be deleted), the copy's are new.
+    expect(after.some((id) => before.includes(id))).toBe(false);
+    expect(new Set(queued)).toEqual(new Set([...before, ...after]));
+    expect((await upcomingTasks(a.id)).every((t) => t.plant_id === copy.id)).toBe(true);
+  });
+
+  it('copying your own plant leaves its cultivars where they are', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const copy = (await call(a, 'POST', `/api/plants/${lavender.id}/copy`, { lang: 'en' })).json();
+    expect((await call(a, 'GET', `/api/plants/${copy.id}/cultivars`)).json()).toEqual([]);
+    expect((await call(a, 'GET', `/api/plants/${lavender.id}/cultivars`)).json()).toHaveLength(1);
   });
 });
 

@@ -113,6 +113,8 @@ describe('PlantDetailView', () => {
     expect(wrapper.find('button.delete-rule').exists()).toBe(false);
     expect(wrapper.find('button.delete-plant').exists()).toBe(false);
     expect(wrapper.find('button.clone').exists()).toBe(true);
+    // Copying it takes your cultivars along: the note says so before you do.
+    expect(wrapper.find('.care-rules .card-footer').text()).toContain('moves your cultivars');
   });
 
   it('shows what kind of plant it is as chips, and when it flowers on a strip', async () => {

@@ -156,12 +156,18 @@ async function hasSeasonalRule(trx: Trx, plantId: string): Promise<boolean> {
 /**
  * Copies a plant (usually a built-in one) and its care rules into the user's own plants,
  * so they can be edited. The copy takes the name and notes in `lang` as its own texts.
+ *
+ * Copying a built-in plant also moves the user's cultivars of it to the copy, and with them
+ * (by the database's cascading keys) their photos and plantings: those then get their
+ * tasks from the copy. The built-in plant's upcoming tasks let go of them (their calendar
+ * events are queued); overdue unfinished ones keep them, so nothing still to do is lost.
  */
 export async function copyPlant(
   db: Db,
   userId: string,
   plantId: string,
   lang: Lang,
+  today: string,
 ): Promise<Plant> {
   return db.transaction().execute(async (trx) => {
     const source = await getPlant(trx, userId, plantId);
@@ -195,6 +201,20 @@ export async function copyPlant(
           })),
         )
         .execute();
+    }
+
+    if (source.user_id === null) {
+      const moved = await trx
+        .updateTable('plant_cultivars')
+        .set({ plant_id: copy.id })
+        .where('user_id', '=', userId)
+        .where('plant_id', '=', plantId)
+        .returning('id')
+        .execute();
+      if (moved.length > 0) {
+        await syncPlantTasks(trx, userId, plantId, { today, prune: true });
+        await syncPlantTasks(trx, userId, copy.id, { today, prune: true });
+      }
     }
     return copy;
   });

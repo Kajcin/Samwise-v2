@@ -1,6 +1,6 @@
 # Cultivars
 
-Status: phases 1 and 2 done (schema, cultivars API, plantings and tasks); phases 3-7 to do.
+Status: phases 1-3 done (the API for cultivars, their plantings and photos); phases 4-7 to do.
 
 Record which cultivars of a plant you grow ("Hidcote" and "Munstead" lavender), where each
 one is planted, and photos of each. A cultivar shares everything that decides care with its
@@ -84,11 +84,14 @@ source_url}`: the plant may be built-in or the user's own. A duplicate name is
   another user's). A past planting can be changed too, to correct its history. Planting
   responses include `cultivar_id`.
 - **Photos**: `POST /api/plants/:id/photos` and `.../photos/upload` take an optional
-  `cultivar_id` (body / query). `GET /api/plants/:id/photos` returns the plant's and its
-  cultivars' photos, each with `cultivar_id`. `PUT /api/photos/:id/main` makes a photo the
-  main one of its plant or of its cultivar. `GET /api/photos/main` adds each cultivar's
-  main photo (with `cultivar_id`), and a plant whose only photos are its cultivars' gets
-  the newest cultivar's main photo as its catalog thumbnail.
+  `cultivar_id` (body / query; 400 `cultivar_not_found` unless it's one of the user's
+  cultivars of the plant). `GET /api/plants/:id/photos` returns the plant's and its
+  cultivars' photos, each with `cultivar_id`: the plant's own first, then each cultivar's
+  together, each starting with its main photo. `PUT /api/photos/:id/main` makes a photo the
+  main one of its plant or of its cultivar; deleting a main photo passes it on within the
+  same. `GET /api/photos/main` stays one photo per plant (the catalog's and the garden's
+  thumbnail): the plant's main photo, or if only its cultivars have photos, the newest of
+  their main photos. New `GET /api/photos/main/cultivars`: each cultivar's main photo.
 - **Tasks**: each place in `GET /api/tasks` gets `cultivar: {id, name} | null`.
 - **Copying** (`POST /api/plants/:id/copy`): in the same transaction, the user's cultivars
   of the source move to the copy, then `syncPlantTasks` runs for both plants, since the
@@ -157,7 +160,9 @@ Each ends with green tests, a clean build, the UI checked at 1280 and 390 px, an
    calendar events, with the queueing (`ofPlanting`, `ofCultivar` in `calendar/outbox.ts`).
    Tests in `cultivars.test.ts` (another user can't plant with your cultivars or change your
    plantings), `calendar.test.ts` and `calendar-events.test.ts`.
-3. **Photos**: photos per cultivar, the two kinds of main photo, catalog thumbnails.
+3. **Photos (done)**: photos per cultivar, the two kinds of main photo, thumbnails, tests
+   in `cultivars.test.ts` (another user can't photograph with your cultivars). The plant
+   page's photo card keeps to the plant's own photos (`photosApi.list`).
 4. **Web app**: the plant page's cultivars card and cultivar photos, the garden's
    cultivar picker and cells, the catalog count and search, task texts.
 5. **Copying a plant** moves your cultivars of it to the copy.

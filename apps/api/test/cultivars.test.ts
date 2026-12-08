@@ -1,10 +1,10 @@
 // Cultivars of a plant: adding, listing, renaming and deleting them over HTTP, who can see
 // them, and the database keys that keep a planting's or photo's cultivar to its plant
-// (docs/CULTIVARS-PLAN.md, phases 1 and 2), and plantings of a cultivar.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+// (docs/CULTIVARS-PLAN.md, phases 1-3), plantings of a cultivar, and its photos.
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Cultivar, Plant } from '@samwise/shared';
+import type { Cultivar, Plant, PlantPhoto } from '@samwise/shared';
 import { diskPhotoStorage } from '../src/photos/storage.js';
 import { createTestDb } from './db.js';
 import { buildTestApp, resetUserData, signedInUser, tempPhotoDir } from './helpers.js';
@@ -21,7 +21,7 @@ const app = buildTestApp({ db, now: () => NOW, photos: diskPhotoStorage(photoDir
 const signIn = (email: string) => signedInUser(db, email, NOW);
 
 type User = Awaited<ReturnType<typeof signedInUser>>;
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 function call(user: User | null, method: Method, url: string, payload?: object) {
   return app.inject({
@@ -314,6 +314,132 @@ describe('plantings of a cultivar', () => {
       },
       { cell_row: 0, cell_col: 1, bed: { id: bed.id, name: 'Veg' }, cultivar: null },
     ]);
+  });
+});
+
+describe('photos of a cultivar', () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+  const upload = (user: User, plantId: string, cultivarId?: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/plants/${plantId}/photos/upload${cultivarId ? `?cultivar_id=${cultivarId}` : ''}`,
+      cookies: user.cookies,
+      headers: { 'content-type': 'image/jpeg' },
+      payload: JPEG,
+    });
+  const link = (user: User, plantId: string, n: number, cultivarId?: string) =>
+    call(user, 'POST', `/api/plants/${plantId}/photos`, {
+      kind: 'link',
+      url: `https://x.cz/${n}.jpg`,
+      ...(cultivarId ? { cultivar_id: cultivarId } : {}),
+    });
+  const photosOf = async (user: User, plantId: string) =>
+    ((await call(user, 'GET', `/api/plants/${plantId}/photos`)).json() as PlantPhoto[]).map(
+      (p) =>
+        `${p.url ?? 'upload'} ${p.cultivar_id ? 'cultivar' : 'plant'}${p.is_main ? ' main' : ''}`,
+    );
+
+  it('a cultivar’s first photo is its main one, apart from the plant’s', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    await link(a, lavender.id, 1);
+    const uploaded = await upload(a, lavender.id, hidcote.id);
+    expect(uploaded.statusCode, uploaded.body).toBe(201);
+    expect(uploaded.json()).toMatchObject({ cultivar_id: hidcote.id, is_main: true });
+    expect((await link(a, lavender.id, 2, hidcote.id)).json()).toMatchObject({
+      cultivar_id: hidcote.id,
+      is_main: false,
+    });
+    expect(await photosOf(a, lavender.id)).toEqual([
+      'https://x.cz/1.jpg plant main',
+      'upload cultivar main',
+      'https://x.cz/2.jpg cultivar',
+    ]);
+  });
+
+  it('making a photo main, or deleting the main one, stays within its cultivar', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const munstead = await addCultivar(a, lavender.id, { name: 'Munstead' });
+    await link(a, lavender.id, 1);
+    const h1 = (await link(a, lavender.id, 2, hidcote.id)).json();
+    const h2 = (await link(a, lavender.id, 3, hidcote.id)).json();
+    await link(a, lavender.id, 4, munstead.id);
+
+    expect((await call(a, 'PUT', `/api/photos/${h2.id}/main`)).statusCode).toBe(204);
+    const mains = () =>
+      db
+        .selectFrom('plant_photos')
+        .select('url')
+        .where('is_main', '=', true)
+        .orderBy('url')
+        .execute()
+        .then((rows) => rows.map((r) => r.url));
+    expect(await mains()).toEqual([
+      'https://x.cz/1.jpg',
+      'https://x.cz/3.jpg',
+      'https://x.cz/4.jpg',
+    ]);
+
+    expect((await call(a, 'DELETE', `/api/photos/${h2.id}`)).statusCode).toBe(204);
+    expect(await mains()).toEqual([
+      'https://x.cz/1.jpg',
+      'https://x.cz/2.jpg',
+      'https://x.cz/4.jpg',
+    ]);
+    expect(h1.is_main).toBe(true);
+  });
+
+  it('thumbnails: the plant’s main photo, else its newest cultivar main photo', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const sage = await addPlant(a, 'Sage');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const munstead = await addCultivar(a, lavender.id, { name: 'Munstead' });
+    const berggarten = await addCultivar(a, sage.id, { name: 'Berggarten' });
+    await link(a, lavender.id, 1, hidcote.id);
+    await link(a, lavender.id, 2, munstead.id);
+    await link(a, sage.id, 3, berggarten.id);
+    await link(a, sage.id, 4);
+
+    const thumbs = (await call(a, 'GET', '/api/photos/main')).json() as PlantPhoto[];
+    const byPlant = Object.fromEntries(thumbs.map((p) => [p.plant_id, p.url]));
+    expect(byPlant).toEqual({
+      [lavender.id]: 'https://x.cz/2.jpg', // Munstead's, the newest
+      [sage.id]: 'https://x.cz/4.jpg', // the plant's own
+    });
+    const ofCultivars = (await call(a, 'GET', '/api/photos/main/cultivars')).json();
+    expect(Object.fromEntries(ofCultivars.map((p: PlantPhoto) => [p.cultivar_id, p.url]))).toEqual({
+      [hidcote.id]: 'https://x.cz/1.jpg',
+      [munstead.id]: 'https://x.cz/2.jpg',
+      [berggarten.id]: 'https://x.cz/3.jpg',
+    });
+  });
+
+  it('refuses a cultivar of another plant, or another user’s', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const bsCherry = await addCultivar(b, TOMATO, { name: 'Cherry' });
+
+    for (const [plantId, cultivarId] of [
+      [TOMATO, hidcote.id],
+      [TOMATO, bsCherry.id],
+    ] as const) {
+      const linked = await link(a, plantId, 1, cultivarId);
+      expect([linked.statusCode, linked.json()]).toEqual([400, { error: 'cultivar_not_found' }]);
+      const uploaded = await upload(a, plantId, cultivarId);
+      expect([uploaded.statusCode, uploaded.json()]).toEqual([
+        400,
+        { error: 'cultivar_not_found' },
+      ]);
+    }
+    expect(await db.selectFrom('plant_photos').selectAll().execute()).toEqual([]);
+    expect(readdirSync(photoDir)).not.toContain(a.id); // no file left behind
+    expect((await call(b, 'GET', '/api/photos/main/cultivars')).json()).toEqual([]);
   });
 });
 

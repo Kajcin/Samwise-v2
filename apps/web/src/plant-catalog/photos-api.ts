@@ -10,10 +10,19 @@ export type PlantImage = PhotoCredit & { url: string };
  * site, and Wikimedia Commons pictures. Show each from its `display_url`.
  */
 export const photosApi = {
-  /** Main photo first, then the newest. */
-  list: (plantId: string) => api.get<PlantPhoto[]>(`/api/plants/${plantId}/photos`),
+  /**
+   * The plant's own photos, or (`cultivarId`) one of its cultivars': the main one first,
+   * then the newest. The API sends both kinds; each says whose it is.
+   */
+  async list(plantId: string, cultivarId: string | null = null): Promise<PlantPhoto[]> {
+    const photos = await api.get<PlantPhoto[]>(`/api/plants/${plantId}/photos`);
+    return photos.filter((p) => (p.cultivar_id ?? null) === cultivarId);
+  },
 
-  /** Your main photo of each plant that has one, by plant id (catalog list, garden). */
+  /**
+   * A photo for each plant you have photos of, by plant id (catalog list, garden): its main
+   * photo, or if only its cultivars have photos, one of theirs.
+   */
   async mainPhotos(): Promise<Map<string, PlantPhoto>> {
     const photos = await api.get<PlantPhoto[]>('/api/photos/main');
     return new Map(photos.map((p) => [p.plant_id, p]));

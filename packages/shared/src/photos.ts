@@ -32,12 +32,25 @@ export const plantPhoto = z.object({
   created_at: z.string(),
   /** Where to show it from: the link, or /api/photos/<id>/file for an upload. */
   display_url: z.string(),
+  /** A photo of one of the plant's cultivars; null for the plant's own photos. */
+  cultivar_id: z.guid().nullable(),
 });
 export type PlantPhoto = z.infer<typeof plantPhoto>;
 
+/** Optional: the photo is of one of the user's cultivars of the plant. */
+const ofCultivar = { cultivar_id: z.guid().nullable().optional() };
+
 /** Adding a picture shown from its own site (nothing is copied). */
 export const addPhotoBody = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('link'), url: webAddress }),
-  z.object({ kind: z.literal('wikimedia'), url: webAddress, attribution: photoCredit }),
+  z.object({ kind: z.literal('link'), url: webAddress, ...ofCultivar }),
+  z.object({
+    kind: z.literal('wikimedia'),
+    url: webAddress,
+    attribution: photoCredit,
+    ...ofCultivar,
+  }),
 ]);
+
+/** Uploading: the image bytes are the body; the cultivar, if any, goes in the query. */
+export const uploadPhotoQuery = z.object({ cultivar_id: z.guid().optional() });
 export type AddPhoto = z.infer<typeof addPhotoBody>;

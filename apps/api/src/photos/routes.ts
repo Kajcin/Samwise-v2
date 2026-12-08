@@ -1,7 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { addPhotoBody, MAX_PHOTO_BYTES, PHOTO_TYPES, plantPhoto } from '@samwise/shared';
+import {
+  addPhotoBody,
+  MAX_PHOTO_BYTES,
+  PHOTO_TYPES,
+  plantPhoto,
+  uploadPhotoQuery,
+} from '@samwise/shared';
 import type { Db } from '../db/index.js';
 import { DomainError, notFound } from '../errors.js';
 import * as photos from './service.js';
@@ -35,6 +41,12 @@ export function photoRoutes(deps: { db: Db; storage: PhotoStorage }) {
       photos.mainPhotos(db, userId(request)),
     );
 
+    api.get(
+      '/api/photos/main/cultivars',
+      { schema: { response: { 200: z.array(plantPhoto) } } },
+      (request) => photos.cultivarMainPhotos(db, userId(request)),
+    );
+
     api.post(
       '/api/plants/:plantId/photos',
       { schema: { params: plantParams, body: addPhotoBody, response: { 201: plantPhoto } } },
@@ -48,7 +60,11 @@ export function photoRoutes(deps: { db: Db; storage: PhotoStorage }) {
       '/api/plants/:plantId/photos/upload',
       {
         bodyLimit: MAX_PHOTO_BYTES,
-        schema: { params: plantParams, response: { 201: plantPhoto } },
+        schema: {
+          params: plantParams,
+          querystring: uploadPhotoQuery,
+          response: { 201: plantPhoto },
+        },
       },
       async (request, reply) => {
         const body = request.body;
@@ -59,6 +75,7 @@ export function photoRoutes(deps: { db: Db; storage: PhotoStorage }) {
           userId(request),
           request.params.plantId,
           body,
+          request.query.cultivar_id ?? null,
         );
         return reply.code(201).send(photo);
       },

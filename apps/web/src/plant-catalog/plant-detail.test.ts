@@ -435,6 +435,7 @@ const photo = (overrides: Partial<PlantPhoto>): PlantPhoto => ({
   is_main: false,
   created_at: '2026-11-01T10:00:00Z',
   display_url: '/api/photos/ph1/file',
+  cultivar_id: null,
   ...overrides,
 });
 const wikimedia = photo({
@@ -497,6 +498,19 @@ describe('PlantPhotos', () => {
     expect(ask).toHaveBeenCalledOnce();
     expect(api.callsTo('DELETE /api/photos/:id')[0]!.path).toBe('/api/photos/ph2');
     expect(figure().findAll('.thumbs button')).toHaveLength(0);
+  });
+
+  it('shows only the plant’s own photos, not its cultivars’', async () => {
+    const hidcote = photo({
+      id: 'ph3',
+      is_main: true,
+      cultivar_id: 'c0000000-0000-0000-0000-000000000001',
+      display_url: 'https://example.com/hidcote.jpg',
+    });
+    const { figure } = await renderPhotos([wikimedia, hidcote, upload]);
+    expect(figure().find('img.main-photo').attributes('src')).toBe(wikimedia.display_url);
+    expect(figure().findAll('.thumbs button')).toHaveLength(2);
+    expect(figure().html()).not.toContain('hidcote.jpg');
   });
 
   it('says so when a linked picture can’t be loaded', async () => {

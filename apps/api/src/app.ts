@@ -16,6 +16,7 @@ import { authRoutes } from './auth/routes.js';
 import type { CalendarGoogle } from './calendar/google.js';
 import { calendarRoutes } from './calendar/routes.js';
 import { catalogRoutes } from './catalog/routes.js';
+import { cultivarRoutes } from './cultivars/routes.js';
 import type { GoogleSignIn } from './auth/google.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
@@ -115,6 +116,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(gardenRoutes({ db, now }));
   const photos = deps.photos ?? diskPhotoStorage(config.PHOTO_DIR);
   app.register(catalogRoutes({ db, now, photos }));
+  app.register(cultivarRoutes({ db, photos }));
   app.register(taskRoutes({ db, now }));
   app.register(photoRoutes({ db, storage: photos }));
   app.register(preferenceRoutes({ db, now }));

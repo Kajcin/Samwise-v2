@@ -3,6 +3,7 @@
 export * from './auth.js';
 export * from './calendar.js';
 export * from './catalog.js';
+export * from './cultivars.js';
 export * from './garden.js';
 export * from './health.js';
 export * from './lookup.js';

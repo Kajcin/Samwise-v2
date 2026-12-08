@@ -41,6 +41,7 @@ export async function resetUserData(db: Db) {
   await db.deleteFrom('plantings').execute();
   await db.deleteFrom('beds').execute();
   await db.deleteFrom('plant_photos').execute();
+  await db.deleteFrom('plant_cultivars').execute();
   await db.deleteFrom('plants_catalog').where('user_id', 'is not', null).execute();
   await db.deleteFrom('calendar_outbox').execute();
   await db.deleteFrom('calendar_credentials').execute();

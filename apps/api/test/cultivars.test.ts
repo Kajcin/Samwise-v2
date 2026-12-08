@@ -1,0 +1,352 @@
+// Cultivars of a plant: adding, listing, renaming and deleting them over HTTP, who can see
+// them, and the database keys that keep a planting's or photo's cultivar to its plant
+// (docs/CULTIVARS-PLAN.md, phase 1).
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Cultivar, Plant } from '@samwise/shared';
+import { diskPhotoStorage } from '../src/photos/storage.js';
+import { createTestDb } from './db.js';
+import { buildTestApp, resetUserData, signedInUser, tempPhotoDir } from './helpers.js';
+
+const db = createTestDb();
+afterAll(() => db.destroy());
+beforeEach(() => resetUserData(db));
+
+const TOMATO = 'a0000000-0000-0000-0000-000000000001';
+const TODAY = '2027-04-01';
+const NOW = new Date(`${TODAY}T08:00:00Z`);
+const photoDir = tempPhotoDir();
+const app = buildTestApp({ db, now: () => NOW, photos: diskPhotoStorage(photoDir) });
+const signIn = (email: string) => signedInUser(db, email, NOW);
+
+type User = Awaited<ReturnType<typeof signedInUser>>;
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+function call(user: User | null, method: Method, url: string, payload?: object) {
+  return app.inject({
+    method,
+    url,
+    cookies: user?.cookies ?? {},
+    ...(payload ? { payload } : {}),
+  });
+}
+
+async function addPlant(user: User, name: string): Promise<Plant> {
+  const res = await call(user, 'POST', '/api/plants', { name });
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json();
+}
+
+async function addCultivar(user: User, plantId: string, fields: object): Promise<Cultivar> {
+  const res = await call(user, 'POST', `/api/plants/${plantId}/cultivars`, fields);
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json();
+}
+
+/** Plants the plant in a new bed; with a cultivar set in the database (its API is phase 2). */
+async function plant(user: User, bedName: string, plantId: string, cultivarId: string | null) {
+  const bed = (await call(user, 'POST', '/api/beds', { name: bedName, rows: 1, cols: 1 })).json();
+  const res = await call(user, 'POST', `/api/beds/${bed.id}/plantings`, {
+    row: 0,
+    col: 0,
+    plant_id: plantId,
+    planted_date: TODAY,
+  });
+  expect(res.statusCode, res.body).toBe(201);
+  const planting = res.json();
+  await db
+    .updateTable('plantings')
+    .set({ cultivar_id: cultivarId })
+    .where('id', '=', planting.id)
+    .execute();
+  return { bed, planting };
+}
+
+describe('adding and listing cultivars', () => {
+  it('adds cultivars to your own plant and to a built-in one, listed by name', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, {
+      name: '  Hidcote ',
+      notes: 'Dark violet, compact.',
+      source_url: 'https://example.com/hidcote',
+    });
+    expect(hidcote).toEqual({
+      id: expect.any(String),
+      plant_id: lavender.id,
+      name: 'Hidcote',
+      notes: 'Dark violet, compact.',
+      source_url: 'https://example.com/hidcote',
+      created_at: expect.any(String),
+    });
+    await addCultivar(a, lavender.id, { name: 'Munstead' });
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry', notes: '', source_url: '' });
+    expect(cherry).toMatchObject({ plant_id: TOMATO, notes: null, source_url: null });
+
+    const ofLavender = (await call(a, 'GET', `/api/plants/${lavender.id}/cultivars`)).json();
+    expect(ofLavender.map((c: Cultivar) => c.name)).toEqual(['Hidcote', 'Munstead']);
+    const all = (await call(a, 'GET', '/api/cultivars')).json();
+    expect(all.map((c: Cultivar) => c.name)).toEqual(['Cherry', 'Hidcote', 'Munstead']);
+  });
+
+  it('refuses a name the plant’s cultivars already have, ignoring case and spaces', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const sage = await addPlant(a, 'Sage');
+    await addCultivar(a, lavender.id, { name: 'Hidcote' });
+
+    const again = await call(a, 'POST', `/api/plants/${lavender.id}/cultivars`, {
+      name: ' hidcote',
+    });
+    expect([again.statusCode, again.json()]).toEqual([409, { error: 'cultivar_exists' }]);
+    // The same name is fine for another plant, and for another user.
+    await addCultivar(a, sage.id, { name: 'Hidcote' });
+    const b = await signIn('b@example.com');
+    await addCultivar(a, TOMATO, { name: 'Cherry' });
+    await addCultivar(b, TOMATO, { name: 'Cherry' });
+  });
+
+  it('checks the fields', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const url = `/api/plants/${lavender.id}/cultivars`;
+    for (const fields of [
+      {},
+      { name: '   ' },
+      { name: 'x'.repeat(101) },
+      { name: 'Hidcote', source_url: 'example.com' },
+      { name: 'Hidcote', notes: 'x'.repeat(5001) },
+    ]) {
+      const res = await call(a, 'POST', url, fields);
+      expect(res.statusCode, JSON.stringify(fields)).toBe(400);
+    }
+    expect((await call(a, 'POST', url, { name: 'x'.repeat(100) })).statusCode).toBe(201);
+  });
+});
+
+describe('editing cultivars', () => {
+  it('renames and edits, keeping names unique', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote', notes: 'Dark' });
+    await addCultivar(a, lavender.id, { name: 'Munstead' });
+
+    const url = `/api/cultivars/${hidcote.id}`;
+    const renamed = await call(a, 'PATCH', url, { name: 'HIDCOTE', source_url: 'https://x.cz' });
+    expect(renamed.json()).toMatchObject({
+      name: 'HIDCOTE',
+      notes: 'Dark',
+      source_url: 'https://x.cz',
+    });
+    const clash = await call(a, 'PATCH', url, { name: 'munstead' });
+    expect([clash.statusCode, clash.json()]).toEqual([409, { error: 'cultivar_exists' }]);
+    expect((await call(a, 'PATCH', url, {})).json()).toMatchObject({ name: 'HIDCOTE' });
+    expect((await call(a, 'PATCH', url, { name: '' })).statusCode).toBe(400);
+  });
+});
+
+describe('deleting cultivars', () => {
+  it('is refused while the cultivar is in a bed, and says which', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const { planting } = await plant(a, 'Herbs', lavender.id, hidcote.id);
+    await plant(a, 'Border', lavender.id, hidcote.id);
+    await plant(a, 'Front', lavender.id, null);
+
+    const check = await call(a, 'GET', `/api/cultivars/${hidcote.id}/deletion-check`);
+    expect(check.json()).toEqual({ active_beds: ['Border', 'Herbs'] });
+    const refused = await call(a, 'DELETE', `/api/cultivars/${hidcote.id}`);
+    expect([refused.statusCode, refused.json()]).toEqual([
+      409,
+      { error: 'cultivar_in_garden', beds: ['Border', 'Herbs'] },
+    ]);
+
+    // Taken out of the beds, it can go; its past plantings stay, without a cultivar.
+    await call(a, 'DELETE', `/api/plantings/${planting.id}`);
+    const border = await db
+      .selectFrom('plantings')
+      .select('id')
+      .where('cultivar_id', '=', hidcote.id)
+      .where('status', '=', 'active')
+      .executeTakeFirstOrThrow();
+    await call(a, 'DELETE', `/api/plantings/${border.id}`);
+    expect((await call(a, 'DELETE', `/api/cultivars/${hidcote.id}`)).statusCode).toBe(204);
+
+    const plantings = await db
+      .selectFrom('plantings')
+      .select(['status', 'cultivar_id'])
+      .where('plant_id', '=', lavender.id)
+      .orderBy('status')
+      .execute();
+    expect(plantings).toEqual([
+      { status: 'active', cultivar_id: null },
+      { status: 'removed', cultivar_id: null },
+      { status: 'removed', cultivar_id: null },
+    ]);
+    expect((await call(a, 'GET', '/api/cultivars')).json()).toEqual([]);
+  });
+
+  it('deletes its photos and their files, not the plant’s', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const file = `${a.id}/${lavender.id}/hidcote.jpg`;
+    mkdirSync(path.join(photoDir, a.id, lavender.id), { recursive: true });
+    writeFileSync(path.join(photoDir, file), 'jpeg');
+    await db
+      .insertInto('plant_photos')
+      .values([
+        {
+          user_id: a.id,
+          plant_id: lavender.id,
+          cultivar_id: hidcote.id,
+          kind: 'upload',
+          storage_path: file,
+        },
+        { user_id: a.id, plant_id: lavender.id, kind: 'link', url: 'https://x.cz/l.jpg' },
+      ])
+      .execute();
+
+    expect((await call(a, 'DELETE', `/api/cultivars/${hidcote.id}`)).statusCode).toBe(204);
+    expect(existsSync(path.join(photoDir, file))).toBe(false);
+    const left = await db.selectFrom('plant_photos').select(['url', 'cultivar_id']).execute();
+    expect(left).toEqual([{ url: 'https://x.cz/l.jpg', cultivar_id: null }]);
+  });
+
+  it('go with their plant', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    expect((await call(a, 'DELETE', `/api/plants/${lavender.id}`)).statusCode).toBe(204);
+    expect((await call(a, 'GET', '/api/cultivars')).json()).toEqual([]);
+  });
+});
+
+describe('another user’s cultivars', () => {
+  it('can’t be seen, changed or deleted, also on a built-in plant both see', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry' });
+
+    expect((await call(b, 'GET', '/api/cultivars')).json()).toEqual([]);
+    expect((await call(b, 'GET', `/api/plants/${TOMATO}/cultivars`)).json()).toEqual([]);
+    for (const c of [hidcote, cherry]) {
+      const url = `/api/cultivars/${c.id}`;
+      expect((await call(b, 'PATCH', url, { name: 'Mine' })).statusCode).toBe(404);
+      expect((await call(b, 'GET', `${url}/deletion-check`)).statusCode).toBe(404);
+      expect((await call(b, 'DELETE', url)).statusCode).toBe(404);
+    }
+    expect((await call(a, 'GET', '/api/cultivars')).json()).toHaveLength(2);
+  });
+
+  it('another user’s plant has no cultivars to list or add', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const url = `/api/plants/${lavender.id}/cultivars`;
+    expect((await call(b, 'GET', url)).statusCode).toBe(404);
+    expect((await call(b, 'POST', url, { name: 'Hidcote' })).statusCode).toBe(404);
+    expect((await call(a, 'GET', url)).statusCode).toBe(200);
+  });
+
+  it('needs a signed-in user', async () => {
+    expect((await call(null, 'GET', '/api/cultivars')).statusCode).toBe(401);
+    expect(
+      (await call(null, 'POST', `/api/plants/${TOMATO}/cultivars`, { name: 'Cherry' })).statusCode,
+    ).toBe(401);
+  });
+});
+
+describe('the database keys', () => {
+  it('keep a planting’s and a photo’s cultivar to their plant', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const sage = await addPlant(a, 'Sage');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const { planting } = await plant(a, 'Herbs', sage.id, null);
+
+    await expect(
+      db
+        .updateTable('plantings')
+        .set({ cultivar_id: hidcote.id })
+        .where('id', '=', planting.id)
+        .execute(),
+    ).rejects.toMatchObject({ constraint: 'plantings_cultivar' });
+    await expect(
+      db
+        .insertInto('plant_photos')
+        .values({
+          user_id: a.id,
+          plant_id: sage.id,
+          cultivar_id: hidcote.id,
+          kind: 'link',
+          url: 'https://x.cz/h.jpg',
+        })
+        .execute(),
+    ).rejects.toMatchObject({ constraint: 'plant_photos_cultivar' });
+  });
+
+  it('move a cultivar’s plantings and photos with it to another plant', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const other = await addPlant(a, 'Lavender (copy)');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    await plant(a, 'Herbs', lavender.id, hidcote.id);
+    await db
+      .insertInto('plant_photos')
+      .values({
+        user_id: a.id,
+        plant_id: lavender.id,
+        cultivar_id: hidcote.id,
+        kind: 'link',
+        url: 'https://x.cz/h.jpg',
+      })
+      .execute();
+
+    await db
+      .updateTable('plant_cultivars')
+      .set({ plant_id: other.id })
+      .where('id', '=', hidcote.id)
+      .execute();
+    const planting = await db
+      .selectFrom('plantings')
+      .select('plant_id')
+      .where('cultivar_id', '=', hidcote.id)
+      .executeTakeFirstOrThrow();
+    const photo = await db
+      .selectFrom('plant_photos')
+      .select('plant_id')
+      .where('cultivar_id', '=', hidcote.id)
+      .executeTakeFirstOrThrow();
+    expect([planting.plant_id, photo.plant_id]).toEqual([other.id, other.id]);
+  });
+
+  it('allow one main photo for the plant and one for each cultivar', async () => {
+    const a = await signIn('a@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const munstead = await addCultivar(a, lavender.id, { name: 'Munstead' });
+    const main = (cultivarId: string | null, n: number) => ({
+      user_id: a.id,
+      plant_id: lavender.id,
+      cultivar_id: cultivarId,
+      kind: 'link' as const,
+      url: `https://x.cz/${n}.jpg`,
+      is_main: true,
+    });
+    await db
+      .insertInto('plant_photos')
+      .values([main(null, 1), main(hidcote.id, 2), main(munstead.id, 3)])
+      .execute();
+    await expect(
+      db.insertInto('plant_photos').values(main(hidcote.id, 4)).execute(),
+    ).rejects.toMatchObject({ constraint: 'plant_photos_one_cultivar_main' });
+    await expect(
+      db.insertInto('plant_photos').values(main(null, 5)).execute(),
+    ).rejects.toMatchObject({ constraint: 'plant_photos_one_main' });
+  });
+});

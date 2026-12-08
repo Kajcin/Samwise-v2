@@ -99,6 +99,19 @@ export interface PlantingsTable {
   plant_id: string;
   planted_date: string;
   status: Generated<'active' | 'removed'>;
+  /** One of its plant's cultivars (plant_cultivars), or null. */
+  cultivar_id: Generated<string | null>;
+}
+
+export interface PlantCultivarsTable {
+  id: Generated<string>;
+  /** The owner, also of a cultivar of a built-in plant. */
+  user_id: string;
+  plant_id: string;
+  name: string;
+  notes: string | null;
+  source_url: string | null;
+  created_at: TimestampWithDefault;
 }
 
 export interface TasksTable {
@@ -135,6 +148,8 @@ export interface PlantPhotosTable {
   url: string | null;
   attribution: JSONColumnType<PhotoAttribution> | null;
   is_main: Generated<boolean>;
+  /** A photo of one of the plant's cultivars; null for the plant's own photos. */
+  cultivar_id: Generated<string | null>;
   created_at: TimestampWithDefault;
 }
 
@@ -179,6 +194,7 @@ export interface Database {
   users: UsersTable;
   sessions: SessionsTable;
   plants_catalog: PlantsCatalogTable;
+  plant_cultivars: PlantCultivarsTable;
   care_rules: CareRulesTable;
   beds: BedsTable;
   plantings: PlantingsTable;

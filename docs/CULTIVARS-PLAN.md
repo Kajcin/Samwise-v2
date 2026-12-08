@@ -1,6 +1,6 @@
 # Cultivars
 
-Status: planned, not started.
+Status: phase 1 done (schema and cultivars API); phases 2-7 to do.
 
 Record which cultivars of a plant you grow ("Hidcote" and "Munstead" lavender), where each
 one is planted, and photos of each. A cultivar shares everything that decides care with its
@@ -63,7 +63,7 @@ alter table plant_photos add constraint plant_photos_cultivar
   (`where is_main and cultivar_id is null`), and one per cultivar
   (`(user_id, cultivar_id) where is_main and cultivar_id is not null`).
 - Kysely types in `src/db/schema.ts`; the Supabase import is unaffected (the new columns
-  are nullable and the old database has no cultivars). Its test should still pass as is.
+  are nullable and the old database has no cultivars); its test passes unchanged.
 
 ## API
 
@@ -142,8 +142,14 @@ move or delete. The event's places name the cultivar
 
 Each ends with green tests, a clean build, the UI checked at 1280 and 390 px, and a commit.
 
-1. **Schema and cultivars API**: the migration, `src/cultivars`, ownership tests (another
-   user can't see, change or delete your cultivars, or plant or photograph with them).
+1. **Schema and cultivars API (done)**: migration `0005_cultivars.sql`, `src/cultivars`
+   and `packages/shared/src/cultivars.ts`; `test/cultivars.test.ts` covers the endpoints,
+   another user (can't see, change or delete your cultivars, also of a built-in plant),
+   and the database keys (a planting's or photo's cultivar must be its plant's; moving a
+   cultivar moves its plantings and photos; one main photo per plant and per cultivar).
+   The tests set a planting's or photo's cultivar in the database: the endpoints for that
+   come in phases 2 and 3, with the tests that another user can't plant or photograph with
+   your cultivars.
 2. **Plantings and tasks**: `cultivar_id` on plantings, `PATCH /api/plantings/:id`, the
    cultivar in task places and calendar events, with the queueing.
 3. **Photos**: photos per cultivar, the two kinds of main photo, catalog thumbnails.

@@ -5,6 +5,9 @@ old app's roadmap (`../Samwise/docs/ROADMAP.md`) and its original design spec, a
 them was built in either app. Rough order; nothing here is scheduled. When one is done,
 take it off this list and describe it where the code is documented.
 
+Planned next: **cultivars** of a plant, with their own photos and plantings
+([CULTIVARS-PLAN.md](CULTIVARS-PLAN.md)).
+
 ## Tasks
 
 The original spec says generated tasks are "editable and deletable afterward", and asks

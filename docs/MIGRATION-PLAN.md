@@ -86,10 +86,8 @@ normalizing month lists, calendar resync on renames and moves).
   `packages/shared`; invalid requests get `400 {error: 'invalid_request'}`.
 
 The placeholder home page shows who's signed in, with a Google sign-in link and sign-out.
-The real login screen is phase 5.
-
-Later: purge expired sessions in the nightly job (phase 3), so ones never used again
-don't pile up.
+The real login screen is phase 5. Expired sessions that are never used again are deleted
+by the nightly job (phase 3).
 
 ### Phase 3: domain services (done)
 

@@ -5,7 +5,8 @@ info, and auto-generate care tasks that sync to Google Calendar.
 
 This is the new version: a Vue 3 web app and a Node.js API on Postgres, replacing the
 Angular + Supabase app. The move is in progress; see
-[docs/MIGRATION-PLAN.md](docs/MIGRATION-PLAN.md).
+[docs/MIGRATION-PLAN.md](docs/MIGRATION-PLAN.md). Ideas for afterwards are in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Layout
 

@@ -1,11 +1,17 @@
 // The catalog's pure functions. Ports of the pure parts of the Angular app's
 // plant-catalog-list, plant-detail and plant-photos specs.
 import { describe, it, expect } from 'vitest';
-import type { Plant, PlantCare } from '@samwise/shared';
+import type { Plant, PlantCandidate, PlantCare } from '@samwise/shared';
 import { parseNumberInput } from '../core/number-input';
 import { msg } from '../i18n';
 import { fillFromCare, filterPlants, validateNewPlantForm, type CareFields } from './catalog-list';
-import { cultivarInput, validateCultivarForm, withCultivar } from './cultivars';
+import {
+  cultivarInput,
+  cultivarTarget,
+  splitCultivar,
+  validateCultivarForm,
+  withCultivar,
+} from './cultivars';
 import { byPlant, type Cultivar } from './cultivars-api';
 import {
   formToChanges,
@@ -65,6 +71,65 @@ describe('filterPlants', () => {
     const names = new Map([[basil.id, ['Genovese', 'Thai']]]);
     expect(filterPlants(plants, 'thai', names).map((p) => p.name)).toEqual(['Basil']);
     expect(filterPlants(plants, 'thai')).toEqual([]);
+  });
+});
+
+describe('cultivarTarget: a lookup result as a cultivar of a plant you have', () => {
+  const lavender = { id: 'b1', user_id: null, name: 'Lavender', species: 'Lavandula angustifolia' };
+  const myLavender = { ...lavender, id: 'm1', user_id: 'me', name: 'My lavender' };
+  const catmint = { id: 'b2', user_id: null, name: 'Catmint', species: 'Nepeta × faassenii' };
+  const hidcotePlant = {
+    id: 'm2',
+    user_id: 'me',
+    name: 'Hidcote',
+    species: "Lavandula angustifolia 'Hidcote'",
+  };
+  const result = (
+    latin_name: string,
+    cultivar: string | null,
+    rank: PlantCandidate['rank'] = 'species',
+  ) => ({ latin_name, cultivar, rank }) as Parameters<typeof cultivarTarget>[0];
+
+  it('finds the plant by the species of the result, with the cultivar the query named', () => {
+    expect(
+      cultivarTarget(result("Lavandula angustifolia 'Hidcote'", 'Hidcote'), [lavender, catmint]),
+    ).toEqual({ plant: lavender, cultivarName: 'Hidcote' });
+    expect(
+      cultivarTarget(result("Nepeta ×faassenii 'Walker's Low'", "Walker's Low", 'hybrid'), [
+        lavender,
+        catmint,
+      ])?.plant,
+    ).toBe(catmint);
+  });
+
+  it('takes the cultivar of an article about the cultivar itself', () => {
+    expect(
+      cultivarTarget(result("Lavandula angustifolia 'Munstead'", null, 'cultivar'), [lavender]),
+    ).toEqual({ plant: lavender, cultivarName: 'Munstead' });
+  });
+
+  it('prefers your own plant, and never one that is itself a cultivar', () => {
+    const target = cultivarTarget(result("Lavandula angustifolia 'Hidcote'", 'Hidcote'), [
+      hidcotePlant,
+      lavender,
+      myLavender,
+    ]);
+    expect(target?.plant).toBe(myLavender);
+  });
+
+  it('is null for a species, or a plant you don’t have', () => {
+    expect(cultivarTarget(result('Lavandula angustifolia', null), [lavender])).toBeNull();
+    expect(
+      cultivarTarget(result("Salvia officinalis 'Icterina'", 'Icterina'), [lavender]),
+    ).toBeNull();
+  });
+
+  it('splits a cultivar off a Latin name', () => {
+    expect(splitCultivar("Nepeta racemosa 'Walker's Low'")).toEqual({
+      species: 'Nepeta racemosa',
+      cultivar: "Walker's Low",
+    });
+    expect(splitCultivar('Nepeta')).toEqual({ species: 'Nepeta', cultivar: null });
   });
 });
 

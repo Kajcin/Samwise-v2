@@ -42,7 +42,8 @@ file. When a new pattern is needed, add it here in the same change.
   `AppModal` (dialogs), `useConfirm()` (confirmations), `AppLoading` and `AppSpinner`
   (waiting), `PlantChips`, `MonthStrip` (a season's months, shown or picked),
   `PlantTraitsFields`, `PlantPhotos` (a plant's photos, or with `cultivarId` a cultivar's),
-  `TaskText` (a task as "type — **plant** (_bed_: cell)").
+  `TaskText` (a task as "type — **plant** (_bed_: cell)"), `CultivarDialog` (adding or
+  editing a cultivar).
 
 ## Page layout
 

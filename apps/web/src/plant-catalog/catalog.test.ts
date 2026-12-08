@@ -573,6 +573,96 @@ describe('CatalogListView', () => {
       });
     });
 
+    describe('a cultivar of a plant you have', () => {
+      const lavender = plant({ id: 'p9', name: 'Lavender', species: 'Lavandula angustifolia' });
+      const hidcote: PlantCandidate = {
+        ...candidate,
+        wikidata_id: 'Q1',
+        name: 'Levandule Hidcote',
+        latin_name: "Lavandula angustifolia 'Hidcote'",
+        rank: 'species',
+        cultivar: 'Hidcote',
+        article_title: 'Levandule lékařská',
+        description: 'Levandule lékařská je…',
+        url: 'https://cs.wikipedia.org/wiki/Levandule',
+      };
+
+      async function lookUp(result: PlantCandidate, extra: Record<string, Endpoint> = {}) {
+        const rendered = await render(
+          {
+            'GET /api/plant-lookup': { candidates: [result, candidate], cached: false },
+            'POST /api/plants/:id/cultivars': {
+              id: 'c1',
+              plant_id: 'p9',
+              name: 'Hidcote',
+              notes: null,
+              source_url: null,
+              created_at: '2026-12-01T10:00:00Z',
+            },
+            'POST /api/plants/:id/photos': { id: 'ph1' },
+            ...extra,
+          },
+          [...plants, lavender],
+        );
+        await search(rendered.wrapper, 'levandule hidcote');
+        await rendered.wrapper.find('button.lookup').trigger('click');
+        await settle();
+        return rendered;
+      }
+
+      it('adds it as a cultivar of that plant, with just its name, and opens the plant', async () => {
+        const { wrapper, api, router } = await lookUp(hidcote);
+        const buttons = wrapper.findAll('.lookup-results button.add-as-cultivar');
+        expect(buttons).toHaveLength(1); // not for the catmint, which isn't in the catalog
+        expect(buttons[0]!.text()).toBe('Add as a cultivar of Lavender');
+        await buttons[0]!.trigger('click');
+
+        const form = wrapper.find('form.cultivar-form');
+        expect((form.find('#cultivar-name').element as HTMLInputElement).value).toBe('Hidcote');
+        // The article is about the species: its text and link stay out of the cultivar.
+        expect((form.find('#cultivar-notes').element as HTMLTextAreaElement).value).toBe('');
+        expect((form.find('#cultivar-source').element as HTMLInputElement).value).toBe('');
+        await form.trigger('submit');
+        await settle();
+
+        expect(api.callsTo('POST /api/plants/:id/cultivars')[0]).toMatchObject({
+          path: '/api/plants/p9/cultivars',
+          body: { name: 'Hidcote', notes: null, source_url: null },
+        });
+        expect(api.callsTo('POST /api/plants/:id/photos')).toHaveLength(0);
+        expect(router.currentRoute.value.path).toBe('/plants/p9');
+      });
+
+      it('brings the text, link and picture of an article about the cultivar', async () => {
+        const munstead: PlantCandidate = {
+          ...hidcote,
+          name: 'Munstead',
+          latin_name: "Lavandula angustifolia 'Munstead'",
+          rank: 'cultivar',
+          cultivar: null,
+          article_title: 'Munstead',
+          description: 'Munstead je kultivar levandule.',
+          url: 'https://en.wikipedia.org/wiki/Munstead',
+        };
+        const { wrapper, api } = await lookUp(munstead);
+        await wrapper.find('.lookup-results button.add-as-cultivar').trigger('click');
+        const form = wrapper.find('form.cultivar-form');
+        expect((form.find('#cultivar-name').element as HTMLInputElement).value).toBe('Munstead');
+        expect((form.find('#cultivar-notes').element as HTMLTextAreaElement).value).toContain(
+          'Munstead je kultivar levandule.',
+        );
+        expect((form.find('#cultivar-source').element as HTMLInputElement).value).toBe(
+          munstead.url,
+        );
+        await form.trigger('submit');
+        await settle();
+        expect(api.callsTo('POST /api/plants/:id/photos')[0]).toMatchObject({
+          path: '/api/plants/p9/photos',
+          body: { kind: 'wikimedia', url: candidate.image!.url, cultivar_id: 'c1' },
+        });
+      });
+    });
+
     it("says when Samwise's server can't be reached, or Wikipedia failed", async () => {
       const { wrapper } = await render();
       vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));

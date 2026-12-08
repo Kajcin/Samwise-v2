@@ -28,7 +28,9 @@ import {
   type FilterGroup,
   type FilterOption,
 } from './catalog-list';
-import { byPlant, cultivarsApi } from './cultivars-api';
+import CultivarDialog from './CultivarDialog.vue';
+import { cultivarTarget } from './cultivars';
+import { byPlant, cultivarsApi, type Cultivar, type CultivarInput } from './cultivars-api';
 import { decidePlantDeletion, inGardenMessage } from './delete-plant';
 import { plantName, SUN_REQUIREMENTS, sunKey, type SunRequirement } from './labels';
 import { parseNumberInput } from '../core/number-input';
@@ -237,6 +239,47 @@ async function searchWeb() {
 function closeLookup() {
   lookupResults.value = null;
   lookupError.value = null;
+}
+
+// --- Adding a lookup result as a cultivar of a plant you have ----------------------------------
+
+/** The plant a lookup result is a cultivar of, if it's in the catalog. */
+function cultivarOf(candidate: PlantCandidate) {
+  return cultivarTarget(candidate, plants.value);
+}
+
+/** The cultivar dialog, pre-filled from a lookup result; null while closed. */
+const cultivarDialog = ref<{
+  plantId: string;
+  plantName: string;
+  prefill: CultivarInput;
+  image: PlantCandidate['image'];
+} | null>(null);
+
+/**
+ * Opens the cultivar dialog with the cultivar's name. The article's text, link and picture
+ * come along only if it's about the cultivar itself: otherwise they describe the species,
+ * which the plant already does.
+ */
+function addAsCultivar(candidate: PlantCandidate) {
+  const target = cultivarOf(candidate);
+  if (!target) return;
+  const aboutCultivar = candidate.rank === 'cultivar';
+  cultivarDialog.value = {
+    plantId: target.plant.id,
+    plantName: plantName(target.plant, currentLang()),
+    prefill: {
+      name: target.cultivarName,
+      notes: aboutCultivar ? lookupNotes(candidate, t('lookup.attribution')) : null,
+      source_url: aboutCultivar ? candidate.url : null,
+    },
+    image: aboutCultivar ? candidate.image : null,
+  };
+}
+
+async function onCultivarSaved(cultivar: Cultivar) {
+  cultivarDialog.value = null; // close before navigating away
+  await router.push(`/plants/${cultivar.plant_id}`);
 }
 
 // --- The "add a custom plant" dialog -------------------------------------------------------
@@ -576,6 +619,19 @@ async function addCustomPlant() {
                       t('lookup.source', { title: candidate.article_title })
                     }}
                   </a>
+                  <div v-if="cultivarOf(candidate)" class="mt-2">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-primary add-as-cultivar"
+                      @click="addAsCultivar(candidate)"
+                    >
+                      <AppIcon name="plus-lg" class="me-1" />{{
+                        t('lookup.addAsCultivar', {
+                          plant: plantName(cultivarOf(candidate)!.plant, currentLang()),
+                        })
+                      }}
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -731,6 +787,16 @@ async function addCustomPlant() {
         </template>
       </div>
     </div>
+
+    <CultivarDialog
+      :open="!!cultivarDialog"
+      :plant-id="cultivarDialog?.plantId ?? ''"
+      :plant-name="cultivarDialog?.plantName ?? ''"
+      :prefill="cultivarDialog?.prefill ?? null"
+      :image="cultivarDialog?.image ?? null"
+      @saved="onCultivarSaved"
+      @closed="cultivarDialog = null"
+    />
 
     <AppModal :open="addDialogOpen" :title="t('catalog.addHeading')" @closed="closeAddDialog">
       <!-- Created on each opening, so the fields start as set by openAddDialog() / applyCandidate(). -->

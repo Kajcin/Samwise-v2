@@ -437,7 +437,8 @@
     "errors": {
       "unreachable": "Samwise’s server couldn’t be reached, so nothing was searched. Please try again in a moment.",
       "failed": "The search on Wikipedia failed. Please try again later."
-    }
+    },
+    "addAsCultivar": "Add as a cultivar of {plant}"
   },
   "photos": {
     "add": "Add photo",

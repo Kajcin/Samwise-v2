@@ -1,19 +1,18 @@
 <script setup lang="ts">
 // A plant's cultivars on its page ("Hidcote", "Munstead"): yours, also of a built-in plant.
 // Each row opens to show the cultivar's photos and the beds it's in; cultivars are added
-// and edited in a dialog, and deleted after confirmation unless they're in a bed. They
+// and edited in a dialog (CultivarDialog), and deleted after confirmation unless they're in a bed. They
 // share the plant's care, so they have no care fields.
 import type { PlantPhoto } from '@samwise/shared';
 import { ref, shallowRef, watch } from 'vue';
-import { ApiError } from '../core/api';
 import { useConfirm } from '../core/confirm/confirm';
 import { messageOf } from '../core/errors';
 import AppIcon from '../core/icons/AppIcon.vue';
 import AppLoading from '../core/loading/AppLoading.vue';
 import AppSpinner from '../core/loading/AppSpinner.vue';
-import AppModal from '../core/modal/AppModal.vue';
 import { msg, t, text, type Message } from '../i18n';
-import { cultivarInput, validateCultivarForm, withCultivar } from './cultivars';
+import CultivarDialog from './CultivarDialog.vue';
+import { withCultivar } from './cultivars';
 import { cultivarsApi, type Cultivar } from './cultivars-api';
 import { linkHost } from './plant-detail';
 import PlantPhotos from './PlantPhotos.vue';
@@ -95,50 +94,22 @@ async function toggle(cultivar: Cultivar) {
   }
 }
 
-// --- Adding and editing --------------------------------------------------------------------
+// --- Adding and editing (CultivarDialog) -------------------------------------------------
 
 const dialogOpen = ref(false);
 /** The cultivar being edited; null when adding. */
 const editing = ref<Cultivar | null>(null);
-const formName = ref('');
-const formNotes = ref('');
-const formSourceUrl = ref('');
-const formError = ref<Message | null>(null);
-const saving = ref(false);
 
 function openDialog(cultivar: Cultivar | null) {
   editing.value = cultivar;
-  formName.value = cultivar?.name ?? '';
-  formNotes.value = cultivar?.notes ?? '';
-  formSourceUrl.value = cultivar?.source_url ?? '';
-  formError.value = null;
   dialogOpen.value = true;
 }
 
-function closeDialog() {
+function onSaved(saved: Cultivar) {
+  const others = cultivars.value.filter((c) => c.id !== saved.id);
+  cultivars.value = [...others, saved].sort((a, b) => a.name.localeCompare(b.name));
   dialogOpen.value = false;
-}
-
-async function save() {
-  formError.value = validateCultivarForm(formName.value, formSourceUrl.value);
-  if (formError.value) return;
-  const fields = cultivarInput(formName.value, formNotes.value, formSourceUrl.value);
-  saving.value = true;
-  try {
-    const saved = editing.value
-      ? await cultivarsApi.update(editing.value.id, fields)
-      : await cultivarsApi.create(props.plantId, fields);
-    const others = cultivars.value.filter((c) => c.id !== saved.id);
-    cultivars.value = [...others, saved].sort((a, b) => a.name.localeCompare(b.name));
-    dialogOpen.value = false;
-  } catch (e) {
-    formError.value =
-      e instanceof ApiError && e.code === 'cultivar_exists'
-        ? msg('cultivars.errors.exists', { name: fields.name, plant: props.plantName })
-        : msg('cultivars.errors.save', { detail: messageOf(e) });
-  } finally {
-    saving.value = false;
-  }
+  if (!editing.value) void loadThumbs();
 }
 
 // --- Deleting ------------------------------------------------------------------------------
@@ -292,60 +263,14 @@ async function deleteCultivar(cultivar: Cultivar) {
       <div class="card-footer small text-body-secondary">{{ t('cultivars.note') }}</div>
     </section>
 
-    <AppModal
+    <CultivarDialog
       :open="dialogOpen"
-      :title="
-        editing ? t('cultivars.editHeading') : t('cultivars.addHeading', { plant: plantName })
-      "
-      @closed="closeDialog"
-    >
-      <!-- Created on each opening, so the fields start as set by openDialog(). -->
-      <form v-if="dialogOpen" class="cultivar-form" novalidate @submit.prevent="save">
-        <div class="modal-body">
-          <div class="mb-3">
-            <label class="form-label" for="cultivar-name">{{ t('common.name') }}</label>
-            <input
-              id="cultivar-name"
-              v-model="formName"
-              class="form-control"
-              name="name"
-              :placeholder="t('cultivars.namePlaceholder')"
-            />
-          </div>
-          <div class="mb-3">
-            <label class="form-label" for="cultivar-notes">{{ t('plant.notes') }}</label>
-            <textarea
-              id="cultivar-notes"
-              v-model="formNotes"
-              class="form-control"
-              name="notes"
-              rows="3"
-            ></textarea>
-            <div class="form-text">{{ t('cultivars.notesHint') }}</div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label" for="cultivar-source">{{ t('plant.sourceUrl') }}</label>
-            <input
-              id="cultivar-source"
-              v-model="formSourceUrl"
-              class="form-control"
-              name="sourceUrl"
-              type="url"
-            />
-          </div>
-          <div v-if="formError" class="alert alert-danger" role="alert">{{ text(formError) }}</div>
-        </div>
-        <div class="modal-footer justify-content-between">
-          <button type="button" class="btn btn-outline-secondary close-dialog" @click="closeDialog">
-            {{ t('common.close') }}
-          </button>
-          <button type="submit" class="btn btn-primary" :disabled="saving" :aria-busy="saving">
-            <AppSpinner v-if="saving" class="me-1" />
-            {{ t('cultivars.save') }}
-          </button>
-        </div>
-      </form>
-    </AppModal>
+      :plant-id="plantId"
+      :plant-name="plantName"
+      :cultivar="editing"
+      @saved="onSaved"
+      @closed="dialogOpen = false"
+    />
   </div>
 </template>
 

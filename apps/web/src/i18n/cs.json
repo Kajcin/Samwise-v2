@@ -437,7 +437,8 @@
     "errors": {
       "unreachable": "Server Samwise není dostupný, takže se nic nehledalo. Zkuste to prosím za chvíli znovu.",
       "failed": "Hledání na Wikipedii selhalo. Zkuste to prosím později."
-    }
+    },
+    "addAsCultivar": "Přidat jako kultivar: {plant}"
   },
   "photos": {
     "add": "Přidat fotku",

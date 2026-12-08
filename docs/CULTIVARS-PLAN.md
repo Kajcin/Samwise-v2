@@ -1,6 +1,6 @@
 # Cultivars
 
-Status: phases 1-5 done (cultivars in the API and the app; copying moves them); phases 6-7 to do.
+Status: phases 1-6 done (cultivars in the API and the app, copying, the plant lookup); phase 7 (optional) to do.
 
 Record which cultivars of a plant you grow ("Hidcote" and "Munstead" lavender), where each
 one is planted, and photos of each. A cultivar shares everything that decides care with its
@@ -139,12 +139,14 @@ move or delete. The event's places name the cultivar
 - **Catalog**: a row shows how many cultivars you have ("3 kultivary", ICU plural); the
   search also matches cultivar names, finding their plant.
 - **Tasks**: `TaskText` names the cultivar after each place.
-- **Plant lookup**: when a result is a cultivar (`cultivar` set) of a plant already in the
-  catalog (same species by Latin name, built-in or yours), the result offers "Přidat jako
-  kultivar k {plant}" next to "Použít". It opens the cultivar dialog with the name, the
-  article's intro (credited) as notes and the article as the source link. The article's
-  picture is only added when the article is about the cultivar itself (rank `cultivar`):
-  otherwise it shows the species.
+- **Plant lookup**: when a result is a cultivar of a plant already in the catalog (the
+  query named a cultivar, or the article is about one; same species by Latin name, yours
+  before a built-in one, never a plant that is itself a cultivar), the result offers
+  "Přidat jako kultivar: {plant}" under its link. It opens the cultivar dialog
+  (`CultivarDialog`, shared with the plant page) with the cultivar's name; saving opens the
+  plant's page. Changed from the first plan: the article's intro (credited), link and
+  picture come along only when the article is about the cultivar itself (rank
+  `cultivar`); an article about the species would only repeat what the plant says.
 - Texts in `en.json` and `cs.json`; dialogs, confirmations and waiting as in DESIGN.md.
 
 ## Phases
@@ -176,7 +178,8 @@ Each ends with green tests, a clean build, the UI checked at 1280 and 390 px, an
 5. **Copying a plant (done)** moves your cultivars of it to the copy; tests in
    `cultivars.test.ts` (what moves and what stays, the tasks of both plants, the calendar
    queue, another user's cultivars).
-6. **Plant lookup**: "add as a cultivar of…".
+6. **Plant lookup (done)**: "add as a cultivar of…" (`cultivarTarget` in `cultivars.ts`,
+   `CultivarDialog.vue`), with tests in `catalog-logic.test.ts` and `catalog.test.ts`.
 7. **"Make this a cultivar of…"** (API and web), optional: only once a cultivar has been
    added as a plant of its own.
 

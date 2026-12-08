@@ -20,11 +20,11 @@ function task(overrides: Partial<Task>): Task {
 describe('filterTasks', () => {
   const inHerbs = {
     plant: { name: 'Basil', name_cs: null },
-    places: [{ cell_row: 0, cell_col: 0, bed: { id: 'bed-1', name: 'Herbs' } }],
+    places: [{ cell_row: 0, cell_col: 0, bed: { id: 'bed-1', name: 'Herbs' }, cultivar: null }],
   };
   const inVeg = {
     plant: { name: 'Tomato', name_cs: null },
-    places: [{ cell_row: 1, cell_col: 1, bed: { id: 'bed-2', name: 'Veg' } }],
+    places: [{ cell_row: 1, cell_col: 1, bed: { id: 'bed-2', name: 'Veg' }, cultivar: null }],
   };
   const tasks = [
     task({ id: '1', task_type: 'harvest', ...inHerbs }),

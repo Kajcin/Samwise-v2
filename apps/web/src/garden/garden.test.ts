@@ -19,6 +19,7 @@ const planting = (row: number, col: number, plantId = 'plant-1'): Planting => ({
   plant_id: plantId,
   planted_date: '2026-04-01',
   status: 'active',
+  cultivar_id: null,
 });
 
 describe('buildGrid', () => {
@@ -330,6 +331,7 @@ describe('GardenView', () => {
       col: 1,
       plant_id: 'plant-2',
       planted_date: '2026-04-10',
+      cultivar_id: null,
     });
     expect(cells().map((c) => c.text())).toEqual(['Basil', 'Tomato']);
     expect(wrapper.find('select[name=plant]').exists()).toBe(false);

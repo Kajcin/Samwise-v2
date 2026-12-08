@@ -32,12 +32,12 @@ const veg = { id: 'b2', name: 'Veg' };
 const basilInHerbs = {
   plant_id: 'basil',
   plant: { name: 'Basil', name_cs: 'Bazalka' },
-  places: [{ cell_row: 0, cell_col: 1, bed: herbs }],
+  places: [{ cell_row: 0, cell_col: 1, bed: herbs, cultivar: null }],
 };
 const tomatoInVeg = {
   plant_id: 'tomato',
   plant: { name: 'Tomato', name_cs: null },
-  places: [{ cell_row: 1, cell_col: 0, bed: veg }],
+  places: [{ cell_row: 1, cell_col: 0, bed: veg, cultivar: null }],
 };
 const beds: Bed[] = [
   { ...herbs, rows: 2, cols: 2, gaps: [] },
@@ -69,7 +69,9 @@ describe('filterByStatus and groupByBedSummary', () => {
 describe('TaskText', () => {
   const basil = task({
     ...basilInHerbs,
-    places: [{ cell_row: 1, cell_col: 1, bed: { id: 'b1', name: 'bylinková spirála' } }],
+    places: [
+      { cell_row: 1, cell_col: 1, bed: { id: 'b1', name: 'bylinková spirála' }, cultivar: null },
+    ],
   });
   const render = (t: Task, done = false) => {
     useLang('cs');
@@ -89,8 +91,8 @@ describe('TaskText', () => {
       ...basil,
       places: [
         ...basil.places,
-        { cell_row: 0, cell_col: 0, bed: { id: 'b2', name: 'okrasné bylinky' } },
-        { cell_row: 2, cell_col: 0, bed: { id: 'b1', name: 'bylinková spirála' } },
+        { cell_row: 0, cell_col: 0, bed: { id: 'b2', name: 'okrasné bylinky' }, cultivar: null },
+        { cell_row: 2, cell_col: 0, bed: { id: 'b1', name: 'bylinková spirála' }, cultivar: null },
       ],
     });
     expect(text).toBe(

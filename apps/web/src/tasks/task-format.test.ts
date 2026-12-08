@@ -21,7 +21,7 @@ const planted: Task = {
   plant_id: 'tomato',
   task_type: 'harvest',
   plant: { name: 'Tomato', name_cs: 'Rajče' },
-  places: [{ cell_row: 0, cell_col: 1, bed: { id: 'b1', name: 'Herbs' } }],
+  places: [{ cell_row: 0, cell_col: 1, bed: { id: 'b1', name: 'Herbs' }, cultivar: null }],
 };
 
 function i18nIn(lang: 'en' | 'cs') {
@@ -65,9 +65,9 @@ describe('taskText', () => {
     const shared: Task = {
       ...planted,
       places: [
-        { cell_row: 0, cell_col: 0, bed: { id: 'b2', name: 'stinný záhonek' } },
-        { cell_row: 2, cell_col: 1, bed: { id: 'b1', name: 'okrasné bylinky' } },
-        { cell_row: 0, cell_col: 1, bed: { id: 'b1', name: 'okrasné bylinky' } },
+        { cell_row: 0, cell_col: 0, bed: { id: 'b2', name: 'stinný záhonek' }, cultivar: null },
+        { cell_row: 2, cell_col: 1, bed: { id: 'b1', name: 'okrasné bylinky' }, cultivar: null },
+        { cell_row: 0, cell_col: 1, bed: { id: 'b1', name: 'okrasné bylinky' }, cultivar: null },
       ],
     };
     const text = taskText(shared, i18nIn('cs'));
@@ -82,9 +82,9 @@ describe('taskText', () => {
     const twins: Task = {
       ...planted,
       places: [
-        { cell_row: 0, cell_col: 0, bed: { id: 'b2', name: 'Herbs' } },
-        { cell_row: 1, cell_col: 0, bed: { id: 'b1', name: 'Herbs' } },
-        { cell_row: 0, cell_col: 1, bed: { id: 'b2', name: 'Herbs' } },
+        { cell_row: 0, cell_col: 0, bed: { id: 'b2', name: 'Herbs' }, cultivar: null },
+        { cell_row: 1, cell_col: 0, bed: { id: 'b1', name: 'Herbs' }, cultivar: null },
+        { cell_row: 0, cell_col: 1, bed: { id: 'b2', name: 'Herbs' }, cultivar: null },
       ],
     };
     expect(taskText(twins, i18nIn('en')).beds).toEqual([

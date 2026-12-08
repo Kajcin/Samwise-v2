@@ -112,6 +112,7 @@ async function assign() {
       col: cell.col,
       plant_id: newPlantId.value,
       planted_date: newPlantedDate.value,
+      cultivar_id: null, // picking a cultivar comes with the cultivars UI
     }),
   );
 }

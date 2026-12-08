@@ -417,6 +417,8 @@
     "prefilledCheck": "Pre-filled from Wikipedia: check the details.",
     "clearPrefill": "Clear",
     "care": {
+      "use": "Use data from Perenual to fill",
+      "useHint": "Fills in the sun, watering, plant type and seasons that are still empty, by the Latin name above. Each plant takes 2 of Perenual’s 100 free requests a day.",
       "loading": "Looking up care on Perenual…",
       "found": "Sun, watering, plant type and seasons from Perenual ({name}). Check them: the months are only approximate.",
       "foundSpecies": "Sun, watering, plant type and seasons from Perenual, for the species {name}. Check them: the months are only approximate.",

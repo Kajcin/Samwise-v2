@@ -480,9 +480,13 @@ describe('CatalogListView', () => {
     });
 
     describe('care data from Perenual', () => {
-      const useResult = async (care: Endpoint) => {
+      const useResult = async (care: Endpoint, careAvailable = true) => {
         const rendered = await render({
-          'GET /api/plant-lookup': { candidates: [candidate], cached: false },
+          'GET /api/plant-lookup': {
+            candidates: [candidate],
+            cached: false,
+            care_available: careAvailable,
+          },
           'GET /api/plant-lookup/care': care,
           'POST /api/plants': plant({ id: 'p8', user_id: 'me', name: candidate.name }),
           'POST /api/plants/:id/photos': { id: 'ph1' },
@@ -491,18 +495,38 @@ describe('CatalogListView', () => {
         await rendered.wrapper.find('button.lookup').trigger('click');
         await settle();
         await rendered.wrapper.find('.lookup-results button.use').trigger('click');
+        await settle();
         return rendered;
       };
       const value = (w: VueWrapper, selector: string) =>
         (w.find(selector).element as HTMLInputElement).value;
+      const setSwitch = async (w: VueWrapper, on: boolean) => {
+        await w.find('#new-plant-use-care').setValue(on);
+        await settle();
+      };
 
-      it('fills in sun, watering, type and seasons, and saves them', async () => {
+      it('asks nothing until the switch is turned on', async () => {
         const { wrapper, api } = await useResult({
           available: true,
           care: catmintCare,
           cached: false,
         });
-        await settle();
+        const toggle = wrapper.find('#new-plant-use-care');
+        expect((toggle.element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper.find('label[for=new-plant-use-care]').text()).toBe(
+          'Use data from Perenual to fill',
+        );
+        expect(api.callsTo('GET /api/plant-lookup/care')).toHaveLength(0);
+        expect(value(wrapper, '#new-plant-sun')).toBe('');
+      });
+
+      it('fills in sun, watering, type and seasons once on, and saves them', async () => {
+        const { wrapper, api } = await useResult({
+          available: true,
+          care: catmintCare,
+          cached: false,
+        });
+        await setSwitch(wrapper, true);
         expect(api.callsTo('GET /api/plant-lookup/care')[0]!.query).toEqual({
           latin_name: candidate.latin_name,
         });
@@ -525,10 +549,30 @@ describe('CatalogListView', () => {
         });
       });
 
+      it('asks by the Latin name as edited, and not without one', async () => {
+        const { wrapper, api } = await useResult({ available: true, care: null, cached: false });
+        await wrapper.find('#new-plant-species').setValue('Nepeta × faassenii');
+        await setSwitch(wrapper, true);
+        expect(api.callsTo('GET /api/plant-lookup/care')[0]!.query).toEqual({
+          latin_name: 'Nepeta × faassenii',
+        });
+        await setSwitch(wrapper, false);
+        await wrapper.find('#new-plant-species').setValue('  ');
+        expect(wrapper.find('#new-plant-use-care').attributes('disabled')).toBeDefined();
+      });
+
+      it('turning it off keeps what was filled in', async () => {
+        const { wrapper } = await useResult({ available: true, care: catmintCare, cached: false });
+        await setSwitch(wrapper, true);
+        await setSwitch(wrapper, false);
+        expect(value(wrapper, '#new-plant-sun')).toBe('full_sun');
+        expect(value(wrapper, '#new-plant-watering')).toBe('7');
+      });
+
       it('keeps a choice made while it loads, with a small loader meanwhile', async () => {
         let finish!: (v: unknown) => void;
         const { wrapper } = await useResult(() => new Promise((resolve) => (finish = resolve)));
-        await settle();
+        await setSwitch(wrapper, true);
         expect(wrapper.find('.care-loading').text()).toContain('Looking up care on Perenual');
         await wrapper.find('#new-plant-sun').setValue('partial_shade');
         finish({ available: true, care: catmintCare, cached: false });
@@ -538,10 +582,17 @@ describe('CatalogListView', () => {
         expect(value(wrapper, '#new-plant-watering')).toBe('7');
       });
 
-      it('ignores an answer that comes after the pre-fill was cleared', async () => {
+      it('ignores an answer that comes after the switch was turned off, or the pre-fill cleared', async () => {
         let finish!: (v: unknown) => void;
         const { wrapper } = await useResult(() => new Promise((resolve) => (finish = resolve)));
+        await setSwitch(wrapper, true);
+        await setSwitch(wrapper, false);
+        expect(wrapper.find('.care-loading').exists()).toBe(false);
+        finish({ available: true, care: catmintCare, cached: false });
         await settle();
+        expect(value(wrapper, '#new-plant-sun')).toBe('');
+
+        await setSwitch(wrapper, true);
         await wrapper.find('.prefill-notice button').trigger('click');
         finish({ available: true, care: catmintCare, cached: false });
         await settle();
@@ -549,26 +600,30 @@ describe('CatalogListView', () => {
         expect(wrapper.find('.care-found').exists()).toBe(false);
       });
 
-      it('says nothing without a Perenual key', async () => {
-        const { wrapper } = await useResult({ available: false, care: null, cached: false });
-        await settle();
+      it('has no switch without a Perenual key', async () => {
+        const { wrapper, api } = await useResult(
+          { available: false, care: null, cached: false },
+          false,
+        );
+        expect(wrapper.find('#new-plant-use-care').exists()).toBe(false);
         expect(wrapper.find('[class*="care-"]').exists()).toBe(false);
+        expect(api.callsTo('GET /api/plant-lookup/care')).toHaveLength(0);
       });
 
       it('says when Perenual has no data, failed, or is out of requests for today', async () => {
         const none = await useResult({ available: true, care: null, cached: true });
-        await settle();
+        await setSwitch(none.wrapper, true);
         expect(none.wrapper.find('.care-none').text()).toContain('no care data');
         none.wrapper.unmount();
 
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const limit = await useResult(reply(502, { error: 'lookup_limit' }));
-        await settle();
+        await setSwitch(limit.wrapper, true);
         expect(limit.wrapper.find('.care-error').text()).toContain('used up');
         limit.wrapper.unmount();
 
         const failed = await useResult(reply(502, { error: 'lookup_failed' }));
-        await settle();
+        await setSwitch(failed.wrapper, true);
         expect(failed.wrapper.find('.care-error').text()).toContain('couldn’t be loaded');
       });
     });

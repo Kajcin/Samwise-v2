@@ -417,6 +417,8 @@
     "prefilledCheck": "Předvyplněno z Wikipedie: zkontrolujte údaje.",
     "clearPrefill": "Vymazat",
     "care": {
+      "use": "Použít k vyplnění údaje z Perenual",
+      "useHint": "Doplní slunce, zálivku, typ rostliny a období, které jsou ještě prázdné, podle latinského názvu výše. Každá rostlina stojí 2 ze 100 bezplatných dotazů na Perenual denně.",
       "loading": "Hledám péči na Perenual…",
       "found": "Slunce, zálivka, typ rostliny a období z Perenual ({name}). Zkontrolujte je: měsíce jsou jen přibližné.",
       "foundSpecies": "Slunce, zálivka, typ rostliny a období z Perenual, pro druh {name}. Zkontrolujte je: měsíce jsou jen přibližné.",

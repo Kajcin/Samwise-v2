@@ -50,6 +50,11 @@ export const plantLookupResponse = z.object({
   candidates: z.array(plantCandidate),
   /** Served from the lookup cache (searches are kept for 30 days). */
   cached: z.boolean(),
+  /**
+   * Whether care data can be asked for (GET /api/plant-lookup/care): the server has a
+   * Perenual key. Nothing is asked until the user chooses to.
+   */
+  care_available: z.boolean(),
 });
 export type PlantLookupResponse = z.infer<typeof plantLookupResponse>;
 

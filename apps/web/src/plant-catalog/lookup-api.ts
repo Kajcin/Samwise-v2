@@ -20,13 +20,19 @@ export class LookupError extends Error {
   }
 }
 
-/** Plants on Wikipedia for a search, best first (the API caches searches for 30 days). */
-export async function lookupPlants(search: string, language: Lang): Promise<PlantCandidate[]> {
+/**
+ * Plants on Wikipedia for a search, best first (the API caches searches for 30 days), and
+ * whether Perenual's care data can be asked for (the server has a key).
+ */
+export async function lookupPlants(
+  search: string,
+  language: Lang,
+): Promise<{ candidates: PlantCandidate[]; careAvailable: boolean }> {
   try {
     const result = await api.get<PlantLookupResponse>(
       `/api/plant-lookup${query({ query: search, language })}`,
     );
-    return result.candidates;
+    return { candidates: result.candidates, careAvailable: result.care_available };
   } catch (e) {
     throw new LookupError(e instanceof ApiError ? e.code : 'unreachable');
   }

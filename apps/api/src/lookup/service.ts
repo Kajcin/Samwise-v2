@@ -41,7 +41,7 @@ export async function lookupPlants(
   language: Language,
   now: Date,
   log?: { warn: (obj: object, msg: string) => void },
-): Promise<PlantLookupResponse> {
+): Promise<Omit<PlantLookupResponse, 'care_available'>> {
   const key = cacheKey(query, language);
   const since = new Date(now.getTime() - CACHE_DAYS * 24 * 3600 * 1000);
   const cached = await db

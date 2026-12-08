@@ -222,7 +222,9 @@ async function searchWeb() {
   lookupError.value = null;
   lookupLoading.value = true;
   try {
-    lookupResults.value = await lookupPlants(search, currentLang());
+    const found = await lookupPlants(search, currentLang());
+    lookupResults.value = found.candidates;
+    careAvailable.value = found.careAvailable;
   } catch (e) {
     const unreachable = e instanceof LookupError && e.code === 'unreachable';
     lookupError.value = unreachable
@@ -307,6 +309,10 @@ const prefilledFrom = ref<PlantCandidate | null>(null);
  */
 const careState = ref<'loading' | 'found' | 'none' | 'failed' | 'limit' | null>(null);
 const careFound = ref<PlantCare | null>(null);
+/** Whether the server can ask Perenual (it has a key): only then is the switch shown. */
+const careAvailable = ref(false);
+/** The "fill from Perenual" switch: off each time, so Perenual is only asked on purpose. */
+const useCare = ref(false);
 /** Counts care requests, so an answer that comes after the dialog was cleared is ignored. */
 let careRequest = 0;
 
@@ -341,7 +347,20 @@ function applyCandidate(candidate: PlantCandidate) {
   newPlantSourceUrl.value = candidate.url;
   prefilledFrom.value = candidate;
   addDialogOpen.value = true;
-  void loadCare(candidate.latin_name);
+}
+
+/**
+ * The switch: on asks Perenual by the Latin name in the form (each time it's turned on; the
+ * API caches answers); off stops waiting for an answer and keeps what was filled in.
+ */
+function onUseCareChange(event: Event) {
+  useCare.value = (event.target as HTMLInputElement).checked;
+  if (useCare.value) {
+    void loadCare(newPlantSpecies.value.trim());
+    return;
+  }
+  careRequest++;
+  if (careState.value === 'loading') careState.value = null;
 }
 
 /** Fills the fields still empty from Perenual; the dialog stays usable while it loads. */
@@ -395,6 +414,7 @@ function clearPrefill() {
   newPlantFlowering.value = [];
   newPlantHarvest.value = [];
   prefilledFrom.value = null;
+  useCare.value = false;
   careRequest++;
   careState.value = null;
   careFound.value = null;
@@ -838,6 +858,32 @@ async function addCustomPlant() {
                 {{ t('lookup.clearPrefill') }}
               </button>
             </div>
+            <div class="mb-3">
+              <label class="form-label" for="new-plant-species">{{ t('plant.latinName') }}</label>
+              <input
+                id="new-plant-species"
+                v-model="newPlantSpecies"
+                class="form-control fst-italic"
+                name="species"
+              />
+            </div>
+            <div v-if="careAvailable" class="mb-3">
+              <div class="form-check form-switch">
+                <input
+                  id="new-plant-use-care"
+                  class="form-check-input use-care"
+                  type="checkbox"
+                  role="switch"
+                  :checked="useCare"
+                  :disabled="!newPlantSpecies.trim()"
+                  @change="onUseCareChange"
+                />
+                <label class="form-check-label" for="new-plant-use-care">{{
+                  t('lookup.care.use')
+                }}</label>
+              </div>
+              <div class="form-text">{{ t('lookup.care.useHint') }}</div>
+            </div>
             <!-- Small: the fields are usable while it loads, and a large spinner would make the dialog jump. -->
             <AppLoading
               v-if="careState === 'loading'"
@@ -867,15 +913,6 @@ async function addCustomPlant() {
               role="alert"
             >
               {{ t(careState === 'limit' ? 'lookup.care.limit' : 'lookup.care.failed') }}
-            </div>
-            <div class="mb-3">
-              <label class="form-label" for="new-plant-species">{{ t('plant.latinName') }}</label>
-              <input
-                id="new-plant-species"
-                v-model="newPlantSpecies"
-                class="form-control fst-italic"
-                name="species"
-              />
             </div>
             <div class="mb-3">
               <label class="form-label" for="new-plant-watering">{{

@@ -202,7 +202,10 @@ async function searchWikipedia() {
   wikiLoading.value = true;
   dialogError.value = null;
   try {
-    const found = await lookupPlants(wikipediaQuery(props.species, props.plantName), currentLang());
+    const { candidates: found } = await lookupPlants(
+      wikipediaQuery(props.species, props.plantName),
+      currentLang(),
+    );
     wikiResults.value = found.filter((c) => c.image);
   } catch (e) {
     const unreachable = e instanceof LookupError && e.code === 'unreachable';

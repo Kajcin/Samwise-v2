@@ -60,14 +60,16 @@ The first `pnpm db:up` creates two databases: `samwise` for development and
 
 Searching the catalog for a plant Samwise doesn't have offers a web search: Wikipedia and
 Wikidata find the plant (names, a description, a picture; no key needed). Picking a result
-opens "Add a custom plant" pre-filled, and if `PERENUAL_API_KEY` is set, also asks
-[Perenual](https://perenual.com/docs/api) for its care: sun, watering, plant type, and the
-flowering and harvest months (from seasons, so approximate). Only empty fields are filled,
-and nothing is saved until the user does.
+opens "Add a custom plant" pre-filled. If `PERENUAL_API_KEY` is set, the dialog has a
+switch, "Use data from Perenual to fill" (off each time), that asks
+[Perenual](https://perenual.com/docs/api) for the plant's care by its Latin name: sun,
+watering, plant type, and the flowering and harvest months (from seasons, so approximate).
+Only empty fields are filled, turning the switch off keeps them, and nothing is saved until
+the user does.
 
-Perenual's free plan allows 100 requests a day for personal use (2 per picked plant) and
-shares full data only for its species 1-3000; for other plants the dialog says there's no
-care data. Get a key at <https://perenual.com/user/developer>. Both lookups are cached
+Perenual's free plan allows 100 requests a day for personal use (2 for each plant the
+switch is turned on for) and shares full data only for its species 1-3000; for other
+plants the dialog says there's no care data. Get a key at <https://perenual.com/user/developer>. Both lookups are cached
 for 30 days in `plant_lookup_cache`.
 
 ## Production

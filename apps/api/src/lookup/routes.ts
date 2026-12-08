@@ -28,15 +28,17 @@ export function lookupRoutes(deps: {
     api.get(
       '/api/plant-lookup',
       { schema: { querystring: plantLookupQuery, response: { 200: plantLookupResponse } } },
-      (request) =>
-        lookupPlants(
+      async (request) => ({
+        ...(await lookupPlants(
           db,
           wikimedia,
           request.query.query,
           request.query.language,
           now(),
           request.log,
-        ),
+        )),
+        care_available: perenual !== null,
+      }),
     );
 
     // Care data (Perenual) for a result the user picked; nothing saved but the shared cache.

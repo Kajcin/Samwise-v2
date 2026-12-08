@@ -16,6 +16,7 @@ import {
   plainText,
   searchWikipedia,
 } from '../src/lookup/wikimedia.js';
+import type { PerenualDeps } from '../src/lookup/perenual.js';
 import { createTestDb } from './db.js';
 import { buildTestApp, resetUserData, signedInUser } from './helpers.js';
 
@@ -464,6 +465,7 @@ describe('GET /api/plant-lookup', () => {
     expect(first.statusCode).toBe(200);
     expect(first.json()).toEqual({
       cached: false,
+      care_available: false, // no Perenual key
       candidates: [
         {
           wikidata_id: 'Q303820',
@@ -488,6 +490,26 @@ describe('GET /api/plant-lookup', () => {
     now = new Date('2027-05-11T08:00:00Z'); // 31 days later
     const user2 = await signedInUser(db, 'b@example.com', now);
     expect((await lookup(user2.cookies, 'šanta')).json().cached).toBe(false);
+  });
+
+  it('says care data can be asked for when there’s a Perenual key, without asking it', async () => {
+    const asked: string[] = [];
+    const perenual: PerenualDeps = {
+      searchSpecies: (q) => (asked.push(q), Promise.resolve([])),
+      getSpecies: (id) => (asked.push(String(id)), Promise.reject(new Error('not asked'))),
+    };
+    const withKey = buildTestApp({ db, now: () => now, wikimedia, perenual });
+    const user = await signedInUser(db, 'a@example.com', now);
+    const res = await withKey.inject({
+      method: 'GET',
+      url: `/api/plant-lookup?${new URLSearchParams({ query: 'šanta', language: 'cs' })}`,
+      cookies: user.cookies,
+    });
+    expect(res.json()).toMatchObject({
+      care_available: true,
+      candidates: [{ wikidata_id: 'Q303820' }],
+    });
+    expect(asked).toEqual([]);
   });
 
   it('a failed lookup is a 502, and nothing is cached', async () => {

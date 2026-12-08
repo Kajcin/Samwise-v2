@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GROWTH_FORMS, LIFE_CYCLES, PLANT_USES, SUN_REQUIREMENTS } from './catalog.js';
 import { LANGUAGES } from './preferences.js';
 import { photoCredit } from './photos.js';
 
@@ -51,3 +52,40 @@ export const plantLookupResponse = z.object({
   cached: z.boolean(),
 });
 export type PlantLookupResponse = z.infer<typeof plantLookupResponse>;
+
+export const MAX_CARE_LOOKUP_NAME_LENGTH = 200;
+
+export const plantCareQuery = z.object({
+  /** The Latin name of a lookup result: "Nepeta racemosa", "Nepeta racemosa 'Walker's Low'". */
+  latin_name: z.string().trim().min(1).max(MAX_CARE_LOOKUP_NAME_LENGTH),
+});
+
+/**
+ * Care data from Perenual (perenual.com), already in Samwise's terms, to pre-fill the
+ * "Add a custom plant" form. Months come from seasons ("Spring"), so they're approximate.
+ */
+export const plantCare = z.object({
+  perenual_id: z.number().int(),
+  /** The species (or cultivar) Perenual describes, as it writes it. */
+  scientific_name: z.string(),
+  /** Whether it's that cultivar ("Walker's Low") or only its species. */
+  matched_cultivar: z.boolean(),
+  sun_requirements: z.enum(SUN_REQUIREMENTS).nullable(),
+  watering_frequency_days: z.number().int().min(1).max(365).nullable(),
+  life_cycle: z.enum(LIFE_CYCLES).nullable(),
+  growth_form: z.enum(GROWTH_FORMS).nullable(),
+  uses: z.array(z.enum(PLANT_USES)),
+  flowering_months: z.array(z.number().int().min(1).max(12)),
+  harvest_months: z.array(z.number().int().min(1).max(12)),
+});
+export type PlantCare = z.infer<typeof plantCare>;
+
+export const plantCareResponse = z.object({
+  /** False when the server has no Perenual key: nothing was asked. */
+  available: z.boolean(),
+  /** Null when Perenual doesn't know the plant, or (free plan) doesn't share its data. */
+  care: plantCare.nullable(),
+  /** Served from the lookup cache (kept for 30 days). */
+  cached: z.boolean(),
+});
+export type PlantCareResponse = z.infer<typeof plantCareResponse>;

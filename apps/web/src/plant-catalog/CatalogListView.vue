@@ -17,6 +17,7 @@ import { catalogApi } from './catalog-api';
 import {
   chipCssClass,
   filterCssClass,
+  fillFromCare,
   filterPlants,
   FILTER_GROUPS,
   lookupNotes,
@@ -29,7 +30,14 @@ import {
 } from './catalog-list';
 import { decidePlantDeletion, inGardenMessage } from './delete-plant';
 import { plantName, SUN_REQUIREMENTS, sunKey, type SunRequirement } from './labels';
-import { LookupError, lookupPlants, type PlantCandidate } from './lookup-api';
+import { parseNumberInput } from '../core/number-input';
+import {
+  LookupError,
+  lookupCare,
+  lookupPlants,
+  type PlantCandidate,
+  type PlantCare,
+} from './lookup-api';
 import MonthStrip from './MonthStrip.vue';
 import { photosApi } from './photos-api';
 import PlantChips from './PlantChips.vue';
@@ -226,8 +234,20 @@ const newPlantSourceUrl = ref('');
 const newPlantLifeCycle = ref<LifeCycle | null>(null);
 const newPlantGrowthForm = ref<GrowthForm | null>(null);
 const newPlantUses = ref<PlantUse[]>([]);
+const newPlantWatering = ref<number | null>(null);
+const newPlantFlowering = ref<number[]>([]);
+const newPlantHarvest = ref<number[]>([]);
 /** The lookup result the form was pre-filled from. */
 const prefilledFrom = ref<PlantCandidate | null>(null);
+/**
+ * Perenual's care data for that result: null when not asked (or the server has no key),
+ * else loading, found, none (Perenual hasn't the plant), failed or limit (the day's
+ * requests are used up).
+ */
+const careState = ref<'loading' | 'found' | 'none' | 'failed' | 'limit' | null>(null);
+const careFound = ref<PlantCare | null>(null);
+/** Counts care requests, so an answer that comes after the dialog was cleared is ignored. */
+let careRequest = 0;
 
 /** Opens the "Add a custom plant" dialog empty. */
 function openAddDialog() {
@@ -260,13 +280,67 @@ function applyCandidate(candidate: PlantCandidate) {
   newPlantSourceUrl.value = candidate.url;
   prefilledFrom.value = candidate;
   addDialogOpen.value = true;
+  void loadCare(candidate.latin_name);
+}
+
+/** Fills the fields still empty from Perenual; the dialog stays usable while it loads. */
+async function loadCare(latinName: string) {
+  const request = ++careRequest;
+  careState.value = 'loading';
+  try {
+    const result = await lookupCare(latinName);
+    if (request !== careRequest) return;
+    if (!result.available) {
+      careState.value = null;
+      return;
+    }
+    if (!result.care) {
+      careState.value = 'none';
+      return;
+    }
+    const filled = fillFromCare(
+      {
+        sun: newPlantSun.value,
+        wateringDays: newPlantWatering.value,
+        lifeCycle: newPlantLifeCycle.value,
+        growthForm: newPlantGrowthForm.value,
+        uses: newPlantUses.value,
+        floweringMonths: newPlantFlowering.value,
+        harvestMonths: newPlantHarvest.value,
+      },
+      result.care,
+    );
+    newPlantSun.value = filled.sun;
+    newPlantWatering.value = filled.wateringDays;
+    newPlantLifeCycle.value = filled.lifeCycle;
+    newPlantGrowthForm.value = filled.growthForm;
+    newPlantUses.value = filled.uses;
+    newPlantFlowering.value = filled.floweringMonths;
+    newPlantHarvest.value = filled.harvestMonths;
+    careFound.value = result.care;
+    careState.value = 'found';
+  } catch (e) {
+    if (request !== careRequest) return;
+    console.error('Could not get care data:', messageOf(e));
+    careState.value = e instanceof LookupError && e.code === 'lookup_limit' ? 'limit' : 'failed';
+  }
 }
 
 function clearPrefill() {
   newPlantSpecies.value = '';
   newPlantNotes.value = '';
   newPlantSourceUrl.value = '';
+  newPlantWatering.value = null;
+  newPlantFlowering.value = [];
+  newPlantHarvest.value = [];
   prefilledFrom.value = null;
+  careRequest++;
+  careState.value = null;
+  careFound.value = null;
+}
+
+function onWateringInput(event: Event) {
+  newPlantWatering.value = parseNumberInput((event.target as HTMLInputElement).value);
 }
 
 function onSunChange(event: Event) {
@@ -279,6 +353,7 @@ async function addCustomPlant() {
     newPlantName.value,
     newPlantSun.value,
     newPlantSourceUrl.value,
+    newPlantWatering.value,
   );
   if (newPlantError.value) return;
   savingPlant.value = true;
@@ -287,12 +362,14 @@ async function addCustomPlant() {
       name: newPlantName.value.trim(),
       species: newPlantSpecies.value.trim() || null,
       sun_requirements: newPlantSun.value,
-      watering_frequency_days: null,
+      watering_frequency_days: newPlantWatering.value,
       notes: newPlantNotes.value.trim() || null,
       source_url: newPlantSourceUrl.value.trim() || null,
       life_cycle: hasLifeCycle(newPlantGrowthForm.value) ? newPlantLifeCycle.value : null,
       growth_form: newPlantGrowthForm.value,
       uses: newPlantUses.value,
+      flowering_months: newPlantFlowering.value,
+      harvest_months: newPlantHarvest.value,
     });
     // From a lookup: the article's picture (with its credit) becomes the plant's photo.
     const image = prefilledFrom.value?.image;
@@ -658,7 +735,7 @@ async function addCustomPlant() {
           />
           <template v-if="prefilledFrom">
             <div class="alert alert-info small py-2 prefill-notice" role="status">
-              {{ t('lookup.prefilled') }}
+              {{ t(newPlantSun ? 'lookup.prefilledCheck' : 'lookup.prefilled') }}
               <button
                 type="button"
                 class="btn btn-link btn-sm p-0 align-baseline"
@@ -666,6 +743,36 @@ async function addCustomPlant() {
               >
                 {{ t('lookup.clearPrefill') }}
               </button>
+            </div>
+            <!-- Small: the fields are usable while it loads, and a large spinner would make the dialog jump. -->
+            <AppLoading
+              v-if="careState === 'loading'"
+              class="d-block mb-3 care-loading"
+              :text="t('lookup.care.loading')"
+            />
+            <div
+              v-else-if="careState === 'found' && careFound"
+              class="alert alert-info small py-2 care-found"
+              role="status"
+            >
+              {{
+                t(careFound.matched_cultivar ? 'lookup.care.found' : 'lookup.care.foundSpecies', {
+                  name: careFound.scientific_name,
+                })
+              }}
+              <a href="https://perenual.com" target="_blank" rel="noopener noreferrer"
+                >perenual.com</a
+              >
+            </div>
+            <p v-else-if="careState === 'none'" class="small text-body-secondary care-none">
+              {{ t('lookup.care.none') }}
+            </p>
+            <div
+              v-else-if="careState === 'failed' || careState === 'limit'"
+              class="alert alert-warning small py-2 care-error"
+              role="alert"
+            >
+              {{ t(careState === 'limit' ? 'lookup.care.limit' : 'lookup.care.failed') }}
             </div>
             <div class="mb-3">
               <label class="form-label" for="new-plant-species">{{ t('plant.latinName') }}</label>
@@ -675,6 +782,45 @@ async function addCustomPlant() {
                 class="form-control fst-italic"
                 name="species"
               />
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="new-plant-watering">{{
+                t('plant.wateringEvery')
+              }}</label>
+              <input
+                id="new-plant-watering"
+                class="form-control"
+                name="watering"
+                type="number"
+                min="1"
+                max="365"
+                step="1"
+                :value="newPlantWatering ?? ''"
+                @input="onWateringInput"
+              />
+            </div>
+            <div class="row mb-3">
+              <fieldset class="col-md-6">
+                <legend class="form-label fs-6 mb-2">{{ t('plant.flowering') }}</legend>
+                <MonthStrip
+                  v-model:months="newPlantFlowering"
+                  class="d-block flowering-picker"
+                  kind="flowering"
+                  size="lg"
+                  editable
+                />
+              </fieldset>
+              <fieldset class="col-md-6">
+                <legend class="form-label fs-6 mb-2">{{ t('plant.harvest') }}</legend>
+                <MonthStrip
+                  v-model:months="newPlantHarvest"
+                  class="d-block harvest-picker"
+                  kind="harvest"
+                  size="lg"
+                  editable
+                />
+              </fieldset>
+              <div class="col-12 form-text mt-1">{{ t('plant.pickMonths') }}</div>
             </div>
             <div class="mb-3">
               <label class="form-label" for="new-plant-notes">{{ t('plant.notes') }}</label>

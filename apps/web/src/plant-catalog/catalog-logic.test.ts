@@ -1,10 +1,10 @@
 // The catalog's pure functions. Ports of the pure parts of the Angular app's
 // plant-catalog-list, plant-detail and plant-photos specs.
 import { describe, it, expect } from 'vitest';
-import type { Plant } from '@samwise/shared';
+import type { Plant, PlantCare } from '@samwise/shared';
 import { parseNumberInput } from '../core/number-input';
 import { msg } from '../i18n';
-import { filterPlants, validateNewPlantForm } from './catalog-list';
+import { fillFromCare, filterPlants, validateNewPlantForm, type CareFields } from './catalog-list';
 import {
   formToChanges,
   linkHost,
@@ -70,6 +70,74 @@ describe('validateNewPlantForm', () => {
 
   it('accepts a valid form', () => {
     expect(validateNewPlantForm('Kale', 'full_sun')).toBeNull();
+  });
+
+  it('checks the watering days, when given', () => {
+    expect(validateNewPlantForm('Kale', 'full_sun', '', 7)).toBeNull();
+    for (const days of [0, 366, 2.5]) {
+      expect(validateNewPlantForm('Kale', 'full_sun', '', days)).toEqual(
+        msg('plant.errors.wateringInvalid'),
+      );
+    }
+  });
+});
+
+describe('fillFromCare', () => {
+  const empty: CareFields = {
+    sun: null,
+    wateringDays: null,
+    lifeCycle: null,
+    growthForm: null,
+    uses: [],
+    floweringMonths: [],
+    harvestMonths: [],
+  };
+  const catmint: PlantCare = {
+    perenual_id: 2500,
+    scientific_name: 'Nepeta racemosa',
+    matched_cultivar: false,
+    sun_requirements: 'full_sun',
+    watering_frequency_days: 7,
+    life_cycle: 'perennial',
+    growth_form: 'herbaceous',
+    uses: ['herb'],
+    flowering_months: [6, 7, 8],
+    harvest_months: [],
+  };
+
+  it('fills the empty fields', () => {
+    expect(fillFromCare(empty, catmint)).toEqual({
+      sun: 'full_sun',
+      wateringDays: 7,
+      lifeCycle: 'perennial',
+      growthForm: 'herbaceous',
+      uses: ['herb'],
+      floweringMonths: [6, 7, 8],
+      harvestMonths: [],
+    });
+  });
+
+  it('keeps what the user already picked', () => {
+    const picked: CareFields = {
+      sun: 'partial_shade',
+      wateringDays: 3,
+      lifeCycle: 'annual',
+      growthForm: 'subshrub',
+      uses: ['ornamental'],
+      floweringMonths: [5],
+      harvestMonths: [9],
+    };
+    expect(fillFromCare(picked, catmint)).toEqual(picked);
+  });
+
+  it('gives a shrub or tree no life cycle, but keeps a life cycle the user picked', () => {
+    const tree: PlantCare = { ...catmint, growth_form: 'tree', life_cycle: null };
+    expect(fillFromCare(empty, tree)).toMatchObject({ growthForm: 'tree', lifeCycle: null });
+    expect(fillFromCare({ ...empty, growthForm: 'shrub' }, catmint).lifeCycle).toBeNull();
+    expect(fillFromCare({ ...empty, lifeCycle: 'perennial' }, tree)).toMatchObject({
+      growthForm: null,
+      lifeCycle: 'perennial',
+    });
   });
 });
 

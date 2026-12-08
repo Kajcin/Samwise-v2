@@ -35,6 +35,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       SIGNUP_ALLOWED_EMAILS: ${SIGNUP_ALLOWED_EMAILS:-}
       WIKIMEDIA_USER_AGENT: ${WIKIMEDIA_USER_AGENT:-}
+      PERENUAL_API_KEY: ${PERENUAL_API_KEY:-}
       TZ: ${TZ:-Europe/Prague}
     volumes:
       - photos:/data/photos

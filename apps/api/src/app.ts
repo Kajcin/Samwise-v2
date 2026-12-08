@@ -21,6 +21,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { DomainError } from './errors.js';
 import { gardenRoutes } from './garden/routes.js';
+import { perenualClient, type PerenualDeps } from './lookup/perenual.js';
 import type { LookupDeps } from './lookup/plants.js';
 import { lookupRoutes } from './lookup/routes.js';
 import { wikimediaLookup } from './lookup/service.js';
@@ -46,6 +47,8 @@ export interface AppDeps {
   calendar?: CalendarGoogle | null;
   /** Wikipedia and Wikidata for the plant lookup; defaults to their public APIs. */
   wikimedia?: LookupDeps;
+  /** Perenual for the lookup's care data; by default its API when PERENUAL_API_KEY is set, else null. */
+  perenual?: PerenualDeps | null;
   /** The clock, replaceable in tests. */
   now?: () => Date;
   /** Where uploaded photos go; defaults to a folder on disk (PHOTO_DIR). */
@@ -118,7 +121,13 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(calendarRoutes({ db, config, google: deps.calendar ?? null, now }));
   const wikimedia =
     deps.wikimedia ?? wikimediaLookup(config.WIKIMEDIA_USER_AGENT ?? DEFAULT_USER_AGENT);
-  app.register(lookupRoutes({ db, now, wikimedia }));
+  const perenual =
+    deps.perenual !== undefined
+      ? deps.perenual
+      : config.PERENUAL_API_KEY
+        ? perenualClient(config.PERENUAL_API_KEY)
+        : null;
+  app.register(lookupRoutes({ db, now, wikimedia, perenual }));
 
   return app;
 }

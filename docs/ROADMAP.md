@@ -35,17 +35,15 @@ its early or late half).
 
 What there is: names (Czech, English, Latin), sun, watering, flowering and harvest months,
 plant types (life cycle, growth form, uses), notes and a source link. The plant lookup
-fills in names, a description and a picture from Wikidata and Wikipedia.
+fills in names, a description and a picture from Wikidata and Wikipedia, and with a
+Perenual key also the sun, watering, plant type and seasons.
 
-- **Care data from the web** (to decide): sun, watering, flowering and pruning from a
-  plant API. Candidate: Perenual (free plan: 100 requests a day, species ids 1-3000 only,
-  English; needs an API key, kept on the server; check its terms first). Alternative: AI
-  extraction of the facts from page text (costs and data-use terms to weigh).
+- **More care data from Perenual**: the lookup fills in sun, watering, plant type and
+  seasons (README, "Plant lookup"). Perenual also gives pruning months, which could become
+  a suggested care rule. Plants beyond its free plan's species 1-3000 get no care data.
 - **More attributes**: height, spacing, soil, hardiness, flower colour, attracts
   pollinators. Decide what the app uses them for (filters, tasks, the garden view) before
   adding columns.
-- **Plant types from the lookup**: Wikidata doesn't say how a plant is grown, so probably
-  stays by hand.
 - **Nursery sites** (only with permission): e.g. Loukykvět has rich plant pages, but its
   copyright protects descriptions and photos, and systematically extracting its catalog
   could infringe its database right. Only with their written agreement, only the facts,

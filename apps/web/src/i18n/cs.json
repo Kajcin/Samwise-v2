@@ -383,7 +383,16 @@
     "none": "Na Wikipedii se pro „{query}“ nic nenašlo.",
     "license": "Texty z Wikipedie, licence",
     "prefilled": "Předvyplněno z Wikipedie: zkontrolujte údaje a vyberte nároky na slunce.",
+    "prefilledCheck": "Předvyplněno z Wikipedie: zkontrolujte údaje.",
     "clearPrefill": "Vymazat",
+    "care": {
+      "loading": "Hledám péči na Perenual…",
+      "found": "Slunce, zálivka, typ rostliny a období z Perenual ({name}). Zkontrolujte je: měsíce jsou jen přibližné.",
+      "foundSpecies": "Slunce, zálivka, typ rostliny a období z Perenual, pro druh {name}. Zkontrolujte je: měsíce jsou jen přibližné.",
+      "none": "Perenual pro tuto rostlinu údaje o péči nemá; vyplňte je sami.",
+      "failed": "Údaje o péči z Perenual se nepodařilo načíst; vyplňte je sami.",
+      "limit": "Dotazy na Perenual jsou pro dnešek vyčerpané, takže údaje o péči nejsou; vyplňte je sami, nebo to zkuste zítra."
+    },
     "attribution": "(Zdroj: Wikipedie, CC BY-SA 4.0)",
     "rank": {
       "family": "čeleď",

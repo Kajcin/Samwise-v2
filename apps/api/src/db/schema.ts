@@ -167,8 +167,11 @@ export interface CalendarOutboxTable {
 
 export interface PlantLookupCacheTable {
   key: string;
-  /** The lookup's candidate plants, as `PlantCandidate` in lookup/plants.ts. */
-  candidates: JSONColumnType<unknown[]>;
+  /**
+   * A Wikipedia search's candidate plants (`PlantCandidate[]` in lookup/plants.ts), or, under
+   * a `perenual-…` key, a plant's care data (`PlantCare`, or null when Perenual hasn't it).
+   */
+  candidates: JSONColumnType<object | null>;
   created_at: TimestampWithDefault;
 }
 

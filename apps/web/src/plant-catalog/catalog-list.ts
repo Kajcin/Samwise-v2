@@ -5,7 +5,7 @@ import { isWebAddress } from '../core/web-address';
 import type { IconName } from '../core/icons/icons.generated';
 import { msg, type Lang, type Message } from '../i18n';
 import { plantName } from './labels';
-import type { PlantCandidate } from './lookup-api';
+import type { PlantCandidate, PlantCare } from './lookup-api';
 import {
   GROWTH_FORM_ICONS,
   GROWTH_FORMS,
@@ -29,9 +29,16 @@ export function validateNewPlantForm(
   name: string,
   sunRequirements: Plant['sun_requirements'],
   sourceUrl = '',
+  wateringDays: number | null = null,
 ): Message | null {
   if (!name.trim()) return msg('catalog.errors.nameRequired');
   if (!sunRequirements) return msg('catalog.errors.sunRequired');
+  if (
+    wateringDays != null &&
+    (!Number.isInteger(wateringDays) || wateringDays < 1 || wateringDays > 365)
+  ) {
+    return msg('plant.errors.wateringInvalid');
+  }
   if (sourceUrl.trim() && !isWebAddress(sourceUrl.trim())) {
     return msg('plant.errors.sourceUrlInvalid');
   }
@@ -44,6 +51,40 @@ export function lookupNotes(
   attribution: string,
 ): string {
   return `${candidate.description} ${attribution}`.trim();
+}
+
+/** The fields of the "Add a custom plant" form that care data can fill in. */
+export interface CareFields {
+  sun: Plant['sun_requirements'];
+  wateringDays: number | null;
+  lifeCycle: Plant['life_cycle'];
+  growthForm: Plant['growth_form'];
+  uses: Plant['uses'];
+  floweringMonths: number[];
+  harvestMonths: number[];
+}
+
+/**
+ * The form with Perenual's care data in the fields that are still empty: what the user
+ * already picked while it loaded stays. Shrubs and trees keep no life cycle.
+ */
+export function fillFromCare(form: CareFields, care: PlantCare): CareFields {
+  const isWoody = (g: Plant['growth_form']) => g === 'shrub' || g === 'tree';
+  // A life cycle the user picked isn't dropped for Perenual's "tree".
+  const growthForm =
+    form.growthForm ?? (form.lifeCycle && isWoody(care.growth_form) ? null : care.growth_form);
+  const woody = isWoody(growthForm);
+  return {
+    sun: form.sun ?? care.sun_requirements,
+    wateringDays: form.wateringDays ?? care.watering_frequency_days,
+    lifeCycle: woody ? null : (form.lifeCycle ?? care.life_cycle),
+    growthForm,
+    uses: form.uses.length ? form.uses : [...care.uses],
+    floweringMonths: form.floweringMonths.length
+      ? form.floweringMonths
+      : [...care.flowering_months],
+    harvestMonths: form.harvestMonths.length ? form.harvestMonths : [...care.harvest_months],
+  };
 }
 
 /** Searches shorter than this aren't offered for a web lookup. */

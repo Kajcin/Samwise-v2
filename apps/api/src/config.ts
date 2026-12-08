@@ -30,6 +30,8 @@ const envSchema = z
 
     /** Sent to Wikipedia/Wikidata by the plant lookup; Wikimedia asks for contact details in it. */
     WIKIMEDIA_USER_AGENT: optional,
+    /** Perenual API key (perenual.com/user/developer): care data in the plant lookup. Without it, that part is off. */
+    PERENUAL_API_KEY: optional,
 
     /** Email/password login for local development. On by default in development, never in production. */
     PASSWORD_LOGIN: z.stringbool().optional(),

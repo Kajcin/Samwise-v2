@@ -383,7 +383,16 @@
     "none": "Nothing found on Wikipedia for “{query}”.",
     "license": "Texts from Wikipedia, licence",
     "prefilled": "Pre-filled from Wikipedia: check the details and choose the sun requirement.",
+    "prefilledCheck": "Pre-filled from Wikipedia: check the details.",
     "clearPrefill": "Clear",
+    "care": {
+      "loading": "Looking up care on Perenual…",
+      "found": "Sun, watering, plant type and seasons from Perenual ({name}). Check them: the months are only approximate.",
+      "foundSpecies": "Sun, watering, plant type and seasons from Perenual, for the species {name}. Check them: the months are only approximate.",
+      "none": "Perenual has no care data for this plant; fill it in yourself.",
+      "failed": "Care data from Perenual couldn’t be loaded; fill it in yourself.",
+      "limit": "Perenual’s requests for today are used up, so there’s no care data; fill it in yourself or try again tomorrow."
+    },
     "attribution": "(Source: Wikipedia, CC BY-SA 4.0)",
     "rank": {
       "family": "family",

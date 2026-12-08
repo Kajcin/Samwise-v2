@@ -1,6 +1,6 @@
 // The catalog list page. Port of the Angular app's plant-catalog-list.component.spec.ts,
 // with the API faked behind fetch.
-import type { Plant, PlantCandidate, PlantPhoto } from '@samwise/shared';
+import type { Plant, PlantCandidate, PlantCare, PlantPhoto } from '@samwise/shared';
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useConfirm, type ConfirmOptions } from '../core/confirm/confirm';
@@ -49,10 +49,25 @@ const candidate: PlantCandidate = {
   },
 };
 
+const catmintCare: PlantCare = {
+  perenual_id: 2500,
+  scientific_name: 'Nepeta racemosa',
+  matched_cultivar: false,
+  sun_requirements: 'full_sun',
+  watering_frequency_days: 7,
+  life_cycle: 'perennial',
+  growth_form: 'herbaceous',
+  uses: [],
+  flowering_months: [6, 7, 8],
+  harvest_months: [],
+};
+
 async function render(extra: Record<string, Endpoint> = {}, list: Plant[] = plants) {
   const api = fakeApi({
     'GET /api/plants': list,
     'GET /api/photos/main': [],
+    // No Perenual key, unless a test says otherwise.
+    'GET /api/plant-lookup/care': { available: false, care: null, cached: false },
     ...extra,
   });
   const routes = [
@@ -212,6 +227,8 @@ describe('CatalogListView', () => {
       life_cycle: null,
       growth_form: 'shrub',
       uses: ['vegetable'],
+      flowering_months: [],
+      harvest_months: [],
     });
     expect(router.currentRoute.value.path).toBe('/plants/p9');
   });
@@ -443,6 +460,100 @@ describe('CatalogListView', () => {
       await wrapper.find('.prefill-notice button').trigger('click');
       expect(wrapper.find('.prefill-notice').exists()).toBe(false);
       expect(wrapper.find('#new-plant-species').exists()).toBe(false);
+    });
+
+    describe('care data from Perenual', () => {
+      const useResult = async (care: Endpoint) => {
+        const rendered = await render({
+          'GET /api/plant-lookup': { candidates: [candidate], cached: false },
+          'GET /api/plant-lookup/care': care,
+          'POST /api/plants': plant({ id: 'p8', user_id: 'me', name: candidate.name }),
+          'POST /api/plants/:id/photos': { id: 'ph1' },
+        });
+        await search(rendered.wrapper, 'šanta');
+        await rendered.wrapper.find('button.lookup').trigger('click');
+        await settle();
+        await rendered.wrapper.find('.lookup-results button.use').trigger('click');
+        return rendered;
+      };
+      const value = (w: VueWrapper, selector: string) =>
+        (w.find(selector).element as HTMLInputElement).value;
+
+      it('fills in sun, watering, type and seasons, and saves them', async () => {
+        const { wrapper, api } = await useResult({
+          available: true,
+          care: catmintCare,
+          cached: false,
+        });
+        await settle();
+        expect(api.callsTo('GET /api/plant-lookup/care')[0]!.query).toEqual({
+          latin_name: candidate.latin_name,
+        });
+        expect(value(wrapper, '#new-plant-sun')).toBe('full_sun');
+        expect(value(wrapper, '#new-plant-watering')).toBe('7');
+        expect(wrapper.find('.care-found').text()).toContain('for the species Nepeta racemosa');
+        expect(wrapper.find('.care-found a').attributes('href')).toBe('https://perenual.com');
+        // The sun is chosen already, so the notice no longer asks for it.
+        expect(wrapper.find('.prefill-notice').text()).not.toContain('sun');
+
+        await wrapper.find('form.add-plant-form').trigger('submit');
+        await settle();
+        expect(api.callsTo('POST /api/plants')[0]!.body).toMatchObject({
+          sun_requirements: 'full_sun',
+          watering_frequency_days: 7,
+          life_cycle: 'perennial',
+          growth_form: 'herbaceous',
+          flowering_months: [6, 7, 8],
+          harvest_months: [],
+        });
+      });
+
+      it('keeps a choice made while it loads, with a small loader meanwhile', async () => {
+        let finish!: (v: unknown) => void;
+        const { wrapper } = await useResult(() => new Promise((resolve) => (finish = resolve)));
+        await settle();
+        expect(wrapper.find('.care-loading').text()).toContain('Looking up care on Perenual');
+        await wrapper.find('#new-plant-sun').setValue('partial_shade');
+        finish({ available: true, care: catmintCare, cached: false });
+        await settle();
+        expect(wrapper.find('.care-loading').exists()).toBe(false);
+        expect(value(wrapper, '#new-plant-sun')).toBe('partial_shade');
+        expect(value(wrapper, '#new-plant-watering')).toBe('7');
+      });
+
+      it('ignores an answer that comes after the pre-fill was cleared', async () => {
+        let finish!: (v: unknown) => void;
+        const { wrapper } = await useResult(() => new Promise((resolve) => (finish = resolve)));
+        await settle();
+        await wrapper.find('.prefill-notice button').trigger('click');
+        finish({ available: true, care: catmintCare, cached: false });
+        await settle();
+        expect(value(wrapper, '#new-plant-sun')).toBe('');
+        expect(wrapper.find('.care-found').exists()).toBe(false);
+      });
+
+      it('says nothing without a Perenual key', async () => {
+        const { wrapper } = await useResult({ available: false, care: null, cached: false });
+        await settle();
+        expect(wrapper.find('[class*="care-"]').exists()).toBe(false);
+      });
+
+      it('says when Perenual has no data, failed, or is out of requests for today', async () => {
+        const none = await useResult({ available: true, care: null, cached: true });
+        await settle();
+        expect(none.wrapper.find('.care-none').text()).toContain('no care data');
+        none.wrapper.unmount();
+
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const limit = await useResult(reply(502, { error: 'lookup_limit' }));
+        await settle();
+        expect(limit.wrapper.find('.care-error').text()).toContain('used up');
+        limit.wrapper.unmount();
+
+        const failed = await useResult(reply(502, { error: 'lookup_failed' }));
+        await settle();
+        expect(failed.wrapper.find('.care-error').text()).toContain('couldn’t be loaded');
+      });
     });
 
     it("says when Samwise's server can't be reached, or Wikipedia failed", async () => {

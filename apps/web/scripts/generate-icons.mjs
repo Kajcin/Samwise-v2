@@ -43,6 +43,8 @@ const ICONS = [
   'upload',
   'link-45deg',
   'star-fill',
+  'chevron-right',
+  'chevron-down',
   // status and plant facts
   'exclamation-triangle',
   'sun',

@@ -2,6 +2,9 @@ import type { PhotoCredit, PlantPhoto } from '@samwise/shared';
 import { api } from '../core/api';
 import { shrinkImage } from '../core/image-resize';
 
+/** The cultivar a photo is of, sent only for a cultivar's photo. */
+const ofCultivar = (cultivarId: string | null) => (cultivarId ? { cultivar_id: cultivarId } : {});
+
 /** A free picture found by the plant lookup, with its credit. */
 export type PlantImage = PhotoCredit & { url: string };
 
@@ -29,20 +32,30 @@ export const photosApi = {
   },
 
   /**
-   * Shrinks the photo in the browser (at most 1600 px, JPEG), then uploads it. `shrink` is
-   * replaceable for tests.
+   * Shrinks the photo in the browser (at most 1600 px, JPEG), then uploads it, to the plant
+   * or (`cultivarId`) one of its cultivars. `shrink` is replaceable for tests.
    */
-  async upload(plantId: string, file: Blob, shrink = shrinkImage): Promise<PlantPhoto> {
+  async upload(
+    plantId: string,
+    file: Blob,
+    cultivarId: string | null = null,
+    shrink = shrinkImage,
+  ): Promise<PlantPhoto> {
     const image = await shrink(file);
-    return api.post<PlantPhoto>(`/api/plants/${plantId}/photos/upload`, image);
+    const query = cultivarId ? `?cultivar_id=${encodeURIComponent(cultivarId)}` : '';
+    return api.post<PlantPhoto>(`/api/plants/${plantId}/photos/upload${query}`, image);
   },
 
   /** A picture shown from its own site; nothing is copied. */
-  addLink: (plantId: string, url: string) =>
-    api.post<PlantPhoto>(`/api/plants/${plantId}/photos`, { kind: 'link', url }),
+  addLink: (plantId: string, url: string, cultivarId: string | null = null) =>
+    api.post<PlantPhoto>(`/api/plants/${plantId}/photos`, {
+      kind: 'link',
+      url,
+      ...ofCultivar(cultivarId),
+    }),
 
   /** A Wikimedia Commons picture found by the plant lookup, with its credit. */
-  addWikimedia: (plantId: string, image: PlantImage) =>
+  addWikimedia: (plantId: string, image: PlantImage, cultivarId: string | null = null) =>
     api.post<PlantPhoto>(`/api/plants/${plantId}/photos`, {
       kind: 'wikimedia',
       url: image.url,
@@ -52,6 +65,7 @@ export const photosApi = {
         licenseUrl: image.licenseUrl,
         sourceUrl: image.sourceUrl,
       },
+      ...ofCultivar(cultivarId),
     }),
 
   setMain: (photoId: string) => api.put<void>(`/api/photos/${photoId}/main`),

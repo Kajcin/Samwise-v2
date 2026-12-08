@@ -29,6 +29,22 @@ function i18nIn(lang: 'en' | 'cs') {
   return appTranslator;
 }
 
+describe('taskText with cultivars', () => {
+  it('names each cell’s cultivar after it', () => {
+    const task: Task = {
+      ...planted,
+      places: [
+        { ...planted.places[0]!, cultivar: { id: 'c1', name: 'Cherry' } },
+        { cell_row: 1, cell_col: 1, bed: { id: 'b1', name: 'Herbs' }, cultivar: null },
+      ],
+    };
+    expect(taskText(task, i18nIn('en')).beds).toEqual([
+      { bed: 'Herbs', cells: ['row 1 col 2 ‘Cherry’', 'row 2 col 2'] },
+    ]);
+    expect(taskText(task, i18nIn('cs')).beds[0]!.cells[0]).toBe('řádek 1, sloupec 2 ‘Cherry’');
+  });
+});
+
 describe('taskText', () => {
   it('names the plant and its place for generated tasks', () => {
     expect(taskText(planted, i18nIn('en'))).toEqual({

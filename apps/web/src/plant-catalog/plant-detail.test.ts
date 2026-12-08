@@ -1,6 +1,6 @@
 // The plant page and its photos. Ports of the Angular app's plant-detail.component.spec.ts
 // and plant-photos.component.spec.ts, with the API faked behind fetch.
-import type { CareRule, Plant, PlantCandidate, PlantPhoto } from '@samwise/shared';
+import type { CareRule, Cultivar, Plant, PlantCandidate, PlantPhoto } from '@samwise/shared';
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useConfirm, type ConfirmOptions } from '../core/confirm/confirm';
@@ -72,6 +72,8 @@ async function render(p: Plant, rules: CareRule[] = [], extra: Record<string, En
     'GET /api/plants/:id': p,
     'GET /api/plants/:id/care-rules': () => rules,
     'GET /api/plants/:id/photos': [],
+    'GET /api/plants/:id/cultivars': [],
+    'GET /api/photos/main/cultivars': [],
     ...extra,
   });
   const routes = [
@@ -89,7 +91,7 @@ async function render(p: Plant, rules: CareRule[] = [], extra: Record<string, En
 }
 
 const ruleTexts = (w: VueWrapper) =>
-  w.findAll('.card .list-group-item').map((li) => li.text().replace(/\s+/g, ' ').trim());
+  w.findAll('.care-rules .list-group-item').map((li) => li.text().replace(/\s+/g, ' ').trim());
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -621,5 +623,159 @@ describe('PlantPhotos', () => {
     await form.find('#photo-source-wikipedia').setValue(true);
     await settle();
     expect(form.find('.wiki-none').exists()).toBe(true);
+  });
+});
+
+describe('PlantCultivars', () => {
+  const cultivar = (overrides: Partial<Cultivar>): Cultivar => ({
+    id: 'c1',
+    plant_id: builtIn.id,
+    name: 'Cherry',
+    notes: null,
+    source_url: null,
+    created_at: '2026-11-01T10:00:00Z',
+    ...overrides,
+  });
+  const cherry = cultivar({ notes: 'Sweet, small.', source_url: 'https://seeds.example/cherry' });
+  const roma = cultivar({ id: 'c2', name: 'Roma' });
+
+  async function renderCultivars(list: Cultivar[], extra: Record<string, Endpoint> = {}) {
+    const state = { cultivars: list };
+    const result = await render(builtIn, [], {
+      'GET /api/plants/:id/cultivars': () => state.cultivars,
+      ...extra,
+    });
+    const card = () => result.wrapper.find('section.cultivars');
+    const rows = () => card().findAll('li.cultivar');
+    return { ...result, state, card, rows };
+  }
+
+  it('lists your cultivars, also of a built-in plant, with notes, link and photo', async () => {
+    const { rows } = await renderCultivars([cherry, roma], {
+      'GET /api/photos/main/cultivars': [
+        photo({ id: 'ph9', cultivar_id: 'c1', display_url: 'https://x.test/cherry.jpg' }),
+      ],
+    });
+    expect(rows().map((r) => r.find('.cultivar-name').text())).toEqual(['Cherry', 'Roma']);
+    expect(rows()[0]!.find('.cultivar-notes').text()).toBe('Sweet, small.');
+    expect(rows()[0]!.find('a').text()).toContain('seeds.example');
+    expect(rows()[0]!.find('.cultivar-thumb img').attributes('src')).toBe(
+      'https://x.test/cherry.jpg',
+    );
+    expect(rows()[1]!.find('.cultivar-thumb img').exists()).toBe(false);
+  });
+
+  it('says there are none yet, and offers to add the first', async () => {
+    const { card, wrapper } = await renderCultivars([]);
+    expect(card().find('.no-cultivars').text()).toContain('any cultivars of Tomato');
+    await card().find('button.first-cultivar').trigger('click');
+    expect(wrapper.find('form.cultivar-form').exists()).toBe(true);
+  });
+
+  it('adds a cultivar in a dialog', async () => {
+    const created = cultivar({ id: 'c3', name: 'Sungold' });
+    const { card, rows, api, wrapper } = await renderCultivars([cherry], {
+      'POST /api/plants/:id/cultivars': created,
+    });
+    await card().find('button.add-cultivar').trigger('click');
+    const form = wrapper.find('form.cultivar-form');
+    await form.trigger('submit');
+    expect(form.find('[role=alert]').text()).toContain('Enter the cultivar’s name');
+    await form.find('#cultivar-name').setValue('  Sungold ');
+    await form.find('#cultivar-source').setValue('seeds.example');
+    await form.trigger('submit');
+    expect(form.find('[role=alert]').text()).toContain('link');
+    await form.find('#cultivar-source').setValue('');
+    await form.trigger('submit');
+    await settle();
+
+    expect(api.callsTo('POST /api/plants/:id/cultivars')[0]).toMatchObject({
+      path: `/api/plants/${builtIn.id}/cultivars`,
+      body: { name: 'Sungold', notes: null, source_url: null },
+    });
+    expect(wrapper.find('form.cultivar-form').exists()).toBe(false);
+    expect(rows().map((r) => r.find('.cultivar-name').text())).toEqual(['Cherry', 'Sungold']);
+  });
+
+  it('says when the plant already has a cultivar of that name', async () => {
+    const { card, wrapper } = await renderCultivars([cherry], {
+      'POST /api/plants/:id/cultivars': reply(409, { error: 'cultivar_exists' }),
+    });
+    await card().find('button.add-cultivar').trigger('click');
+    const form = wrapper.find('form.cultivar-form');
+    await form.find('#cultivar-name').setValue('cherry');
+    await form.trigger('submit');
+    await settle();
+    expect(form.find('[role=alert]').text()).toBe('Tomato already has a cultivar called “cherry”.');
+  });
+
+  it('edits a cultivar', async () => {
+    const { rows, api, wrapper } = await renderCultivars([cherry], {
+      'PATCH /api/cultivars/:id': { ...cherry, name: 'Cherry Belle', notes: null },
+    });
+    await rows()[0]!.find('button.edit-cultivar').trigger('click');
+    const form = wrapper.find('form.cultivar-form');
+    expect((form.find('#cultivar-name').element as HTMLInputElement).value).toBe('Cherry');
+    await form.find('#cultivar-name').setValue('Cherry Belle');
+    await form.find('#cultivar-notes').setValue(' ');
+    await form.trigger('submit');
+    await settle();
+    expect(api.callsTo('PATCH /api/cultivars/:id')[0]).toMatchObject({
+      path: '/api/cultivars/c1',
+      body: { name: 'Cherry Belle', notes: null, source_url: 'https://seeds.example/cherry' },
+    });
+    expect(rows()[0]!.find('.cultivar-name').text()).toBe('Cherry Belle');
+  });
+
+  it('opens a cultivar: its own photos (no Wikipedia) and the beds it’s in', async () => {
+    const { rows, api, wrapper } = await renderCultivars([cherry], {
+      'GET /api/plants/:id/photos': [
+        photo({ id: 'own', is_main: true, display_url: 'https://x.test/tomato.jpg' }),
+        photo({ id: 'ch', is_main: true, cultivar_id: 'c1', display_url: 'https://x.test/c.jpg' }),
+      ],
+      'GET /api/cultivars/:id/deletion-check': { active_beds: ['Herbs', 'Veg'] },
+      'POST /api/plants/:id/photos': { id: 'new' },
+    });
+    const toggle = rows()[0]!.find('button.cultivar-toggle');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    await toggle.trigger('click');
+    await settle();
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    const panel = rows()[0]!.find('.cultivar-panel');
+    expect(panel.attributes('id')).toBe(toggle.attributes('aria-controls'));
+    expect(panel.find('img.main-photo').attributes('src')).toBe('https://x.test/c.jpg');
+    expect(panel.find('.cultivar-beds').text()).toBe('In the beds Herbs, Veg.');
+
+    await panel.find('button.add-photo').trigger('click');
+    const form = wrapper.find('form.photo-form');
+    expect(form.find('#photo-source-wikipedia').exists()).toBe(false);
+    await form.find('#photo-source-link').trigger('change');
+    await form.find('#photo-link').setValue('https://x.test/c2.jpg');
+    await form.trigger('submit');
+    await settle();
+    expect(api.callsTo('POST /api/plants/:id/photos')[0]!.body).toEqual({
+      kind: 'link',
+      url: 'https://x.test/c2.jpg',
+      cultivar_id: 'c1',
+    });
+  });
+
+  it('won’t delete a cultivar in a bed; otherwise deletes it after confirmation', async () => {
+    let beds = ['Herbs'];
+    const { rows, card, api, ask } = await renderCultivars([cherry, roma], {
+      'GET /api/cultivars/:id/deletion-check': () => ({ active_beds: beds }),
+      'DELETE /api/cultivars/:id': undefined,
+    });
+    await rows()[0]!.find('button.delete-cultivar').trigger('click');
+    await settle();
+    expect(card().find('[role=alert]').text()).toContain('“Cherry” is in the bed Herbs');
+    expect(ask).not.toHaveBeenCalled();
+
+    beds = [];
+    await rows()[0]!.find('button.delete-cultivar').trigger('click');
+    await settle();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(api.callsTo('DELETE /api/cultivars/:id')[0]!.path).toBe('/api/cultivars/c1');
+    expect(rows().map((r) => r.find('.cultivar-name').text())).toEqual(['Roma']);
   });
 });

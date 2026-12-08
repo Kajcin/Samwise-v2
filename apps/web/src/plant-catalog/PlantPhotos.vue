@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// A plant's photos on its page: the one being viewed large (the main photo at first) with
-// its credit, thumbnails of the others, and adding (upload, link, Wikipedia), choosing the
-// main photo and deleting. Photos are the signed-in user's own, also on built-in plants.
-// Ported from the Angular app's plant-photos.component.
+// A plant's photos on its page, or one of its cultivars' (`cultivarId`): the one being
+// viewed large (the main photo at first) with its credit, thumbnails of the others, and
+// adding (upload, link, and for the plant Wikipedia), choosing the main photo and deleting.
+// Photos are the signed-in user's own, also on built-in plants. Ported from the Angular
+// app's plant-photos.component.
 import type { PlantPhoto } from '@samwise/shared';
 import { computed, ref, watch } from 'vue';
 import { useConfirm } from '../core/confirm/confirm';
@@ -26,9 +27,13 @@ const props = withDefaults(
     plantName: string;
     /** The plant's Latin name, to find its picture on Wikipedia. */
     species?: string | null;
+    /** A cultivar's photos instead of the plant's own. */
+    cultivarId?: string | null;
   }>(),
-  { species: null },
+  { species: null, cultivarId: null },
 );
+/** After a photo was added, deleted or made the main one. */
+const emit = defineEmits<{ changed: [] }>();
 
 const confirm = useConfirm();
 
@@ -46,7 +51,7 @@ const viewed = computed(
 async function load() {
   loading.value = true;
   try {
-    photos.value = await photosApi.list(props.plantId);
+    photos.value = await photosApi.list(props.plantId, props.cultivarId);
     error.value = null;
   } catch (e) {
     error.value = msg('photos.errors.load', { detail: messageOf(e) });
@@ -56,7 +61,7 @@ async function load() {
 }
 
 watch(
-  () => props.plantId,
+  () => [props.plantId, props.cultivarId],
   () => {
     viewedId.value = null;
     void load();
@@ -103,6 +108,7 @@ async function run(change: () => Promise<unknown>, errorKey: string) {
     busy.value = false;
   }
   await load();
+  emit('changed');
 }
 
 // --- The "add a photo" dialog --------------------------------------------------------------
@@ -115,11 +121,14 @@ const linkUrl = ref('');
 const dialogError = ref<Message[] | null>(null);
 const wikiResults = ref<PlantCandidate[] | null>(null);
 const wikiLoading = ref(false);
-const sources: { id: PhotoSource; label: string; icon: IconName }[] = [
+// Not Wikipedia for a cultivar: its articles show the species, not the cultivar.
+const sources = computed<{ id: PhotoSource; label: string; icon: IconName }[]>(() => [
   { id: 'upload', label: 'photos.tabUpload', icon: 'upload' },
   { id: 'link', label: 'photos.tabLink', icon: 'link-45deg' },
-  { id: 'wikipedia', label: 'photos.tabWikipedia', icon: 'search' },
-];
+  ...(props.cultivarId
+    ? []
+    : [{ id: 'wikipedia' as const, label: 'photos.tabWikipedia', icon: 'search' as const }]),
+]);
 
 function openDialog() {
   source.value = 'upload';
@@ -160,7 +169,7 @@ async function uploadFiles() {
   for (const [i, file] of chosen.entries()) {
     progress.value = { done: i, total: chosen.length };
     try {
-      await photosApi.upload(props.plantId, file);
+      await photosApi.upload(props.plantId, file, props.cultivarId);
     } catch (e) {
       failed.push(
         e instanceof UnreadableImageError
@@ -171,6 +180,7 @@ async function uploadFiles() {
   }
   progress.value = null;
   await load();
+  emit('changed');
   if (failed.length) dialogError.value = failed;
   else dialogOpen.value = false;
 }
@@ -179,12 +189,13 @@ async function addLink() {
   const url = linkUrl.value.trim();
   if (!isWebAddress(url)) return (dialogError.value = [msg('photos.errors.linkInvalid')]);
   try {
-    await photosApi.addLink(props.plantId, url);
+    await photosApi.addLink(props.plantId, url, props.cultivarId);
   } catch (e) {
     return (dialogError.value = [msg('photos.errors.save', { detail: messageOf(e) })]);
   }
   dialogOpen.value = false;
   await load();
+  emit('changed');
 }
 
 async function searchWikipedia() {
@@ -215,6 +226,7 @@ async function useWikipediaImage(candidate: PlantCandidate) {
   }
   dialogOpen.value = false;
   await load();
+  emit('changed');
 }
 </script>
 

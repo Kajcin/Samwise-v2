@@ -22,6 +22,9 @@ export const gardenApi = {
   /** Plants in a slot (cell_occupied if one grows there already). */
   plant: (bedId: string, planting: CreatePlanting) =>
     api.post<Planting>(`/api/beds/${bedId}/plantings`, planting),
+  /** Sets or clears which of the plant's cultivars grows there. */
+  setCultivar: (plantingId: string, cultivarId: string | null) =>
+    api.patch<Planting>(`/api/plantings/${plantingId}`, { cultivar_id: cultivarId }),
   /** Takes the plant out (kept for history); frees the cell. */
   removePlanting: (plantingId: string) => api.delete(`/api/plantings/${plantingId}`),
 };

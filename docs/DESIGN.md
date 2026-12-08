@@ -41,7 +41,8 @@ file. When a new pattern is needed, add it here in the same change.
 - **Shared components:** before writing markup, look for one that exists:
   `AppModal` (dialogs), `useConfirm()` (confirmations), `AppLoading` and `AppSpinner`
   (waiting), `PlantChips`, `MonthStrip` (a season's months, shown or picked),
-  `PlantTraitsFields`, `PlantPhotos`, `TaskText` (a task as "type — **plant** (_bed_: cell)").
+  `PlantTraitsFields`, `PlantPhotos` (a plant's photos, or with `cultivarId` a cultivar's),
+  `TaskText` (a task as "type — **plant** (_bed_: cell)").
 
 ## Page layout
 
@@ -54,6 +55,9 @@ file. When a new pattern is needed, add it here in the same change.
   (`plus-lg`).
 - Lists are `list-group`. Rows wrap (`flex-wrap`) and keep fixed-width slots for
   facts and buttons, so columns line up from row to row.
+- A row that opens to show more (a cultivar's photos and beds): its name is a
+  `btn btn-link` toggle with a `chevron-right`/`chevron-down` icon, `aria-expanded` and
+  `aria-controls` naming the panel below it in the same row. Editing it stays a dialog.
 - Every page works at 390 px wide: things wrap or stack, nothing scrolls sideways.
   Check 1280 px and 390 px.
 
@@ -158,6 +162,9 @@ Never leave people guessing whether something is happening.
   "Zrušit", "Smazat …".
 - What people type (plant names, notes) is shown as typed, not translated. Built-in plants
   have Czech texts in `name_cs`/`notes_cs`.
+- A cultivar follows its plant's name in typographic single quotes, in both languages:
+  "Levandule ‘Hidcote’" (`withCultivar`); a "(vlastní)" mark comes after it. In a garden
+  cell, where names are cut short, the cultivar has a line of its own.
 - Prefer forms that read the same in every language over abbreviations (the month
   strip numbers its months 1.–12.).
 - Months: a season is a set of months, shown and picked with `MonthStrip`; in text,

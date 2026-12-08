@@ -28,6 +28,7 @@ import {
   type FilterGroup,
   type FilterOption,
 } from './catalog-list';
+import { byPlant, cultivarsApi } from './cultivars-api';
 import { decidePlantDeletion, inGardenMessage } from './delete-plant';
 import { plantName, SUN_REQUIREMENTS, sunKey, type SunRequirement } from './labels';
 import { parseNumberInput } from '../core/number-input';
@@ -65,7 +66,9 @@ const error = ref<Message | null>(null);
 const deletingId = ref<string | null>(null);
 const cloningId = ref<string | null>(null);
 const savingPlant = ref(false);
-/** Your main photo of each plant, by plant id; empty until loaded (or if that fails). */
+/** Your cultivars' names by plant id (for the count and the search); empty if they fail. */
+const cultivarNames = shallowRef<ReadonlyMap<string, string[]>>(new Map());
+/** A photo for each plant, by plant id; empty until loaded (or if that fails). */
 const mainPhotos = shallowRef<ReadonlyMap<string, PlantPhoto>>(new Map());
 /** Thumbnails whose picture didn't load: they show the placeholder. */
 const brokenThumbs = ref(new Set<string>());
@@ -76,7 +79,9 @@ const filtersOpen = ref(false);
 const activeFilterCount = computed(() => countFilters(filters.value));
 const visiblePlants = computed(() =>
   sortByName(
-    filterPlants(plants.value, query.value).filter((p) => matchesFilters(p, filters.value)),
+    filterPlants(plants.value, query.value, cultivarNames.value).filter((p) =>
+      matchesFilters(p, filters.value),
+    ),
     currentLang(),
   ),
 );
@@ -141,7 +146,20 @@ function thumbOf(plantId: string): PlantPhoto | null {
   return brokenThumbs.value.has(plantId) ? null : (mainPhotos.value.get(plantId) ?? null);
 }
 
+/** The catalog works without the cultivars too: rows then show no count. */
+async function loadCultivars() {
+  try {
+    const all = byPlant(await cultivarsApi.listAll());
+    cultivarNames.value = new Map(
+      [...all].map(([plantId, list]) => [plantId, list.map((c) => c.name)]),
+    );
+  } catch (e) {
+    console.error('Could not load the cultivars:', messageOf(e));
+  }
+}
+
 void loadMainPhotos();
+void loadCultivars();
 catalogApi
   .list()
   .then((list) => (plants.value = list))
@@ -612,7 +630,17 @@ async function addCustomPlant() {
                   <RouterLink :to="`/plants/${plant.id}`">{{
                     plantName(plant, currentLang())
                   }}</RouterLink>
-                  <PlantChips :plant="plant" compact />
+                  <div class="d-flex flex-wrap align-items-center column-gap-2">
+                    <PlantChips :plant="plant" compact />
+                    <span
+                      v-if="cultivarNames.get(plant.id)?.length"
+                      class="small text-body-secondary cultivar-count"
+                      :title="cultivarNames.get(plant.id)!.join(', ')"
+                      >{{
+                        t('catalog.cultivarCount', { count: cultivarNames.get(plant.id)!.length })
+                      }}</span
+                    >
+                  </div>
                 </div>
               </div>
               <div class="d-flex align-items-center gap-3 small text-body-secondary plant-facts">

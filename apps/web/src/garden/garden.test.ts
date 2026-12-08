@@ -1,6 +1,6 @@
 // The garden page. Port of the Angular app's garden-layout.component.spec.ts and
 // garden.service.spec.ts, with the API faked behind fetch.
-import type { Bed, Plant, PlantPhoto, Planting } from '@samwise/shared';
+import type { Bed, Cultivar, Plant, PlantPhoto, Planting } from '@samwise/shared';
 import type { DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../core/api';
@@ -125,7 +125,12 @@ function garden(options: { beds?: Bed[]; plantings?: Planting[]; photos?: unknow
 }
 
 async function render(handlers: Record<string, Endpoint>, path = '/garden') {
-  const api = fakeApi(handlers);
+  const api = fakeApi({
+    // No cultivars, unless a test says otherwise.
+    'GET /api/cultivars': [],
+    'GET /api/photos/main/cultivars': [],
+    ...handlers,
+  });
   const { wrapper, router } = await mountPage(GardenView, {
     path,
     user: { id: 'me', email: 'a@example.com' },
@@ -433,6 +438,131 @@ describe('GardenView', () => {
     await basil!.find('img').trigger('error'); // a link that's gone
     expect(cells()[0]!.classes()).not.toContain('with-photo');
     expect(cells()[0]!.text()).toBe('Basil');
+  });
+
+  describe('cultivars', () => {
+    const cultivar = (id: string, plantId: string, name: string): Cultivar => ({
+      id,
+      plant_id: plantId,
+      name,
+      notes: null,
+      source_url: null,
+      created_at: '2026-11-01T10:00:00Z',
+    });
+    const cherry = cultivar('c-cherry', 'plant-2', 'Cherry');
+    const roma = cultivar('c-roma', 'plant-2', 'Roma');
+    const withCultivars = { 'GET /api/cultivars': [roma, cherry] };
+
+    it('plants a cultivar, offered once the plant has any, and names it in the cell', async () => {
+      const g = garden();
+      const { wrapper, api, cells } = await render({
+        ...g.handlers,
+        ...withCultivars,
+        'POST /api/beds/:id/plantings': () => {
+          g.state.plantings = [
+            planting(0, 0),
+            { ...planting(0, 1, 'plant-2'), cultivar_id: 'c-cherry' },
+          ];
+          return g.state.plantings[1]!;
+        },
+      });
+      await cells()[1]!.trigger('click');
+      expect(wrapper.find('select[name=cultivar]').exists()).toBe(false);
+      await wrapper.find('select[name=plant]').setValue('plant-1'); // Basil: no cultivars
+      expect(wrapper.find('select[name=cultivar]').exists()).toBe(false);
+      await wrapper.find('select[name=plant]').setValue('plant-2');
+      const select = wrapper.find('select[name=cultivar]');
+      expect(select.findAll('option').map((o) => o.text())).toEqual(['—', 'Cherry', 'Roma']);
+      await select.setValue('c-cherry');
+      await wrapper.find('.cell-panel form').trigger('submit');
+      await settle();
+
+      expect(api.callsTo('POST /api/beds/:id/plantings')[0]!.body).toMatchObject({
+        plant_id: 'plant-2',
+        cultivar_id: 'c-cherry',
+      });
+      expect(cells()[1]!.find('.cell-cultivar-line').text()).toBe('Cherry');
+      expect(cells()[1]!.attributes('title')).toBe('Tomato ‘Cherry’');
+      expect(cells()[1]!.attributes('aria-label')).toContain('Tomato ‘Cherry’');
+    });
+
+    it('forgets the cultivar when another plant is chosen', async () => {
+      const { wrapper, api, cells } = await render({
+        ...garden().handlers,
+        ...withCultivars,
+        'POST /api/beds/:id/plantings': planting(0, 1, 'plant-1'),
+      });
+      await cells()[1]!.trigger('click');
+      await wrapper.find('select[name=plant]').setValue('plant-2');
+      await wrapper.find('select[name=cultivar]').setValue('c-roma');
+      await wrapper.find('select[name=plant]').setValue('plant-1');
+      await wrapper.find('.cell-panel form').trigger('submit');
+      await settle();
+      expect(api.callsTo('POST /api/beds/:id/plantings')[0]!.body).toMatchObject({
+        plant_id: 'plant-1',
+        cultivar_id: null,
+      });
+    });
+
+    it('changes a planted cell’s cultivar', async () => {
+      const g = garden({ plantings: [planting(0, 0, 'plant-2')] });
+      const { wrapper, api, cells } = await render({
+        ...g.handlers,
+        ...withCultivars,
+        'PATCH /api/plantings/:id': () => {
+          g.state.plantings = [{ ...planting(0, 0, 'plant-2'), cultivar_id: 'c-roma' }];
+          return g.state.plantings[0]!;
+        },
+      });
+      await cells()[0]!.trigger('click');
+      expect(wrapper.find('.cell-panel').text()).toContain('Tomato — Planted');
+      await wrapper.find('select[name=plantedCultivar]').setValue('c-roma');
+      await settle();
+      expect(api.callsTo('PATCH /api/plantings/:id')[0]).toMatchObject({
+        path: '/api/plantings/p-0-0',
+        body: { cultivar_id: 'c-roma' },
+      });
+      expect(cells()[0]!.attributes('title')).toBe('Tomato ‘Roma’');
+    });
+
+    it('marks your own copy of a plant after its cultivar', async () => {
+      const mine = cultivar('c-mine', 'plant-3', 'Sungold');
+      const { cells } = await render({
+        ...garden({ plantings: [{ ...planting(0, 0, 'plant-3'), cultivar_id: 'c-mine' }] })
+          .handlers,
+        'GET /api/cultivars': [mine],
+      });
+      expect(cells()[0]!.attributes('title')).toBe('Tomato ‘Sungold’ (yours)');
+    });
+
+    it('shows a cultivar’s own photo in its cell, else the plant’s', async () => {
+      const g = garden({
+        plantings: [
+          { ...planting(0, 0, 'plant-2'), cultivar_id: 'c-cherry' },
+          { ...planting(0, 1, 'plant-2'), cultivar_id: 'c-roma' },
+        ],
+        photos: [{ id: 'ph-t', plant_id: 'plant-2', display_url: 'https://x.test/tomato.jpg' }],
+      });
+      const { cells } = await render({
+        ...g.handlers,
+        ...withCultivars,
+        'GET /api/photos/main/cultivars': [
+          {
+            id: 'ph-c',
+            plant_id: 'plant-2',
+            cultivar_id: 'c-cherry',
+            display_url: 'https://x.test/cherry.jpg',
+          },
+        ],
+      });
+      expect(cells()[0]!.find('img').attributes('src')).toBe('https://x.test/cherry.jpg');
+      expect(cells()[0]!.find('.cell-cultivar').text()).toBe('Cherry');
+      expect(cells()[0]!.find('.cell-name').text()).toBe('Tomato');
+      expect(cells()[1]!.find('img').attributes('src')).toBe('https://x.test/tomato.jpg');
+
+      await cells()[0]!.find('img').trigger('error'); // falls back to the plant's photo
+      expect(cells()[0]!.find('img').attributes('src')).toBe('https://x.test/tomato.jpg');
+    });
   });
 
   it('still shows the garden when the photos can’t be loaded', async () => {

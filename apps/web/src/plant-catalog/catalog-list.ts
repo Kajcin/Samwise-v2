@@ -18,11 +18,22 @@ import {
   type PlantFilters,
 } from './traits';
 
-/** Matches the English and the Czech name, so "tomato" finds Rajče too. */
-export function filterPlants(plants: Plant[], query: string): Plant[] {
+/**
+ * Matches the English and the Czech name, so "tomato" finds Rajče too, and the names of
+ * your cultivars of the plant (by plant id), so "hidcote" finds the lavender.
+ */
+export function filterPlants(
+  plants: Plant[],
+  query: string,
+  cultivarNames: ReadonlyMap<string, readonly string[]> = new Map(),
+): Plant[] {
   const q = query.trim().toLowerCase();
   if (!q) return plants;
-  return plants.filter((p) => [p.name, p.name_cs].some((name) => name?.toLowerCase().includes(q)));
+  return plants.filter((p) =>
+    [p.name, p.name_cs, ...(cultivarNames.get(p.id) ?? [])].some((name) =>
+      name?.toLowerCase().includes(q),
+    ),
+  );
 }
 
 export function validateNewPlantForm(

@@ -19,6 +19,34 @@
     "cloneToCustomize": "Vytvořit vlastní kopii",
     "name": "Název"
   },
+  "cultivars": {
+    "heading": "Kultivary",
+    "add": "Přidat kultivar",
+    "loading": "Načítání kultivarů…",
+    "editLabel": "Upravit {name}",
+    "deleteLabel": "Smazat {name}",
+    "inBeds": "{count, plural, one {V záhonu {beds}.} few {V záhonech {beds}.} other {V záhonech {beds}.}}",
+    "notPlanted": "Teď není v žádném záhonu.",
+    "none": "K rostlině {plant} zatím nemáte žádné kultivary.",
+    "addFirst": "Přidat první",
+    "note": "Kultivary mají pravidla péče a údaje společné s rostlinou; vlastní mají poznámky a fotky.",
+    "addHeading": "Přidat kultivar: {plant}",
+    "editHeading": "Upravit kultivar",
+    "namePlaceholder": "např. Hidcote",
+    "notesHint": "Čím se liší: barva květů, výška, kdy kvete…",
+    "save": "Uložit kultivar",
+    "deleteTitle": "Smazat kultivar?",
+    "deleteMessage": "Kultivar „{name}“ se smaže i se svými fotkami. Dřívější výsadby zůstanou, bez kultivaru.",
+    "errors": {
+      "load": "Kultivary se nepodařilo načíst: {detail}",
+      "save": "Kultivar se nepodařilo uložit: {detail}",
+      "delete": "Kultivar se nepodařilo smazat: {detail}",
+      "exists": "Rostlina {plant} už má kultivar „{name}“.",
+      "inGarden": "{count, plural, one {Kultivar „{name}“ je právě v záhonu {beds}. Nejdřív ho ze zahrady vyjměte, pak ho smažte.} few {Kultivar „{name}“ je právě v záhonech {beds}. Nejdřív ho ze zahrady vyjměte, pak ho smažte.} other {Kultivar „{name}“ je právě v záhonech {beds}. Nejdřív ho ze zahrady vyjměte, pak ho smažte.}}",
+      "nameRequired": "Zadejte název kultivaru.",
+      "nameTooLong": "Název může mít nejvýš {max} znaků."
+    }
+  },
   "login": {
     "tagline": "Péče o vaši zahradu, přímo ve vašem kalendáři.",
     "google": "Přihlásit se přes Google",
@@ -164,7 +192,8 @@
       "load": "Úkoly se nepodařilo načíst: {detail}",
       "update": "Úkol se nepodařilo upravit: {detail}",
       "add": "Úkol se nepodařilo přidat: {detail}"
-    }
+    },
+    "cellCultivar": "{cell} ‘{cultivar}’"
   },
   "dashboard": {
     "heading": "Přehled",
@@ -223,7 +252,8 @@
       "load": "Zahradu se nepodařilo načíst: {detail}",
       "refresh": "Záhon {bed} se nepodařilo obnovit: {detail}",
       "action": "{detail}"
-    }
+    },
+    "cultivar": "Kultivar"
   },
   "bedEditor": {
     "heading": "Nový záhon",
@@ -267,7 +297,8 @@
       "load": "Rostliny se nepodařilo načíst: {detail}",
       "clone": "Rostlinu se nepodařilo zkopírovat: {detail}",
       "save": "Rostlinu se nepodařilo uložit: {detail}"
-    }
+    },
+    "cultivarCount": "{count, plural, one {# kultivar} few {# kultivary} other {# kultivarů}}"
   },
   "plant": {
     "loading": "Načítání rostliny…",

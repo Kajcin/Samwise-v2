@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// A plant's page: what it is, its care rules and photos. Your own plants can be edited;
-// built-in ones can be copied to customize. Ported from the Angular app's
+// A plant's page: what it is, its care rules, your cultivars of it and photos. Your own
+// plants can be edited; built-in ones can be copied to customize. Ported from the Angular app's
 // plant-detail.component.
 import type { CareRule, Plant, TaskType } from '@samwise/shared';
 import { computed, ref, watch } from 'vue';
@@ -31,6 +31,7 @@ import {
 } from './labels';
 import MonthStrip from './MonthStrip.vue';
 import PlantChips from './PlantChips.vue';
+import PlantCultivars from './PlantCultivars.vue';
 import {
   formToChanges,
   linkHost,
@@ -549,7 +550,7 @@ async function addCareRule() {
             </div>
           </section>
 
-          <section class="card">
+          <section class="card care-rules">
             <div class="card-header d-flex justify-content-between align-items-center">
               <h2 class="h5 mb-0">{{ t('plant.careRules') }}</h2>
               <button
@@ -602,6 +603,12 @@ async function addCareRule() {
               {{ t(isEditable ? 'plant.rulesNote' : 'plant.readOnly') }}
             </div>
           </section>
+
+          <PlantCultivars
+            class="d-block mt-4"
+            :plant-id="plant.id"
+            :plant-name="plantName(plant, currentLang())"
+          />
         </div>
 
         <div class="col-lg-4 order-first order-lg-last">

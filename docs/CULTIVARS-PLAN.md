@@ -1,6 +1,6 @@
 # Cultivars
 
-Status: phases 1-3 done (the API for cultivars, their plantings and photos); phases 4-7 to do.
+Status: phases 1-4 done (the API and the web app's cultivars); phases 5-7 to do.
 
 Record which cultivars of a plant you grow ("Hidcote" and "Munstead" lavender), where each
 one is planted, and photos of each. A cultivar shares everything that decides care with its
@@ -163,8 +163,12 @@ Each ends with green tests, a clean build, the UI checked at 1280 and 390 px, an
 3. **Photos (done)**: photos per cultivar, the two kinds of main photo, thumbnails, tests
    in `cultivars.test.ts` (another user can't photograph with your cultivars). The plant
    page's photo card keeps to the plant's own photos (`photosApi.list`).
-4. **Web app**: the plant page's cultivars card and cultivar photos, the garden's
-   cultivar picker and cells, the catalog count and search, task texts.
+4. **Web app (done)**: `PlantCultivars.vue` on the plant page (rows that open to the
+   cultivar's photos and beds; add and edit in a dialog; delete unless in a bed),
+   `PlantPhotos` with `cultivarId` (no Wikipedia tab: it shows the species), the garden's
+   cultivar pickers (planting, and a planted cell) and cells (the cultivar's photo, its name
+   on a line of its own), the catalog's count and search, `TaskText`. DESIGN.md has the
+   open-row pattern and how a cultivar's name is written.
 5. **Copying a plant** moves your cultivars of it to the copy.
 6. **Plant lookup**: "add as a cultivar of…".
 7. **"Make this a cultivar of…"** (API and web), optional: only once a cultivar has been

@@ -66,6 +66,7 @@ async function render(extra: Record<string, Endpoint> = {}, list: Plant[] = plan
   const api = fakeApi({
     'GET /api/plants': list,
     'GET /api/photos/main': [],
+    'GET /api/cultivars': [],
     // No Perenual key, unless a test says otherwise.
     'GET /api/plant-lookup/care': { available: false, care: null, cached: false },
     ...extra,
@@ -320,6 +321,22 @@ describe('CatalogListView', () => {
       expect(wrapper.find('[role=alert]').text()).toContain('Herbs');
       expect(names(wrapper)).toHaveLength(3);
     });
+  });
+
+  it('shows how many cultivars you have of a plant, and finds it by their names', async () => {
+    const { wrapper } = await render({
+      'GET /api/cultivars': [
+        { id: 'c1', plant_id: 'p3', name: 'Berggarten' },
+        { id: 'c2', plant_id: 'p3', name: 'Icterina' },
+      ],
+    });
+    const sageRow = wrapper.findAll('.list-group-item').find((r) => r.text().includes('My Sage'))!;
+    expect(sageRow.find('.cultivar-count').text()).toBe('2 cultivars');
+    expect(sageRow.find('.cultivar-count').attributes('title')).toBe('Berggarten, Icterina');
+    expect(wrapper.findAll('.cultivar-count')).toHaveLength(1);
+
+    await search(wrapper, 'icter');
+    expect(names(wrapper)).toEqual(['My Sage']);
   });
 
   it('copies a built-in plant to customize it, and opens the copy', async () => {

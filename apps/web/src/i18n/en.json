@@ -19,6 +19,34 @@
     "cloneToCustomize": "Clone to customize",
     "name": "Name"
   },
+  "cultivars": {
+    "heading": "Cultivars",
+    "add": "Add a cultivar",
+    "loading": "Loading cultivars…",
+    "editLabel": "Edit {name}",
+    "deleteLabel": "Delete {name}",
+    "inBeds": "{count, plural, one {In the bed {beds}.} other {In the beds {beds}.}}",
+    "notPlanted": "Not in any bed right now.",
+    "none": "You haven’t added any cultivars of {plant} yet.",
+    "addFirst": "Add the first one",
+    "note": "Cultivars share the plant’s care rules and details; each has its own notes and photos.",
+    "addHeading": "Add a cultivar of {plant}",
+    "editHeading": "Edit cultivar",
+    "namePlaceholder": "e.g. Hidcote",
+    "notesHint": "What sets it apart: flower colour, height, when it flowers…",
+    "save": "Save cultivar",
+    "deleteTitle": "Delete cultivar?",
+    "deleteMessage": "“{name}” will be deleted, together with its photos. Past plantings stay, without the cultivar.",
+    "errors": {
+      "load": "Could not load the cultivars: {detail}",
+      "save": "Could not save the cultivar: {detail}",
+      "delete": "Could not delete the cultivar: {detail}",
+      "exists": "{plant} already has a cultivar called “{name}”.",
+      "inGarden": "{count, plural, one {“{name}” is in the bed {beds} right now. Take it out of the garden first, then delete it.} other {“{name}” is in the beds {beds} right now. Take it out of the garden first, then delete it.}}",
+      "nameRequired": "Enter the cultivar’s name.",
+      "nameTooLong": "The name can have at most {max} characters."
+    }
+  },
   "login": {
     "tagline": "Your garden’s care schedule, on your calendar.",
     "google": "Sign in with Google",
@@ -164,7 +192,8 @@
       "load": "Could not load tasks: {detail}",
       "update": "Could not update the task: {detail}",
       "add": "Could not add the task: {detail}"
-    }
+    },
+    "cellCultivar": "{cell} ‘{cultivar}’"
   },
   "dashboard": {
     "heading": "Dashboard",
@@ -223,7 +252,8 @@
       "load": "Could not load your garden: {detail}",
       "refresh": "Could not refresh {bed}: {detail}",
       "action": "{detail}"
-    }
+    },
+    "cultivar": "Cultivar"
   },
   "bedEditor": {
     "heading": "New bed",
@@ -267,7 +297,8 @@
       "load": "Could not load plants: {detail}",
       "clone": "Could not clone plant: {detail}",
       "save": "Could not save plant: {detail}"
-    }
+    },
+    "cultivarCount": "{count, plural, one {# cultivar} other {# cultivars}}"
   },
   "plant": {
     "loading": "Loading the plant…",

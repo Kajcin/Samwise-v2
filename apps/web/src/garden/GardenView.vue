@@ -9,7 +9,7 @@ import {
   type PlantPhoto,
   type Planting,
 } from '@samwise/shared';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../core/api';
 import { useConfirm } from '../core/confirm/confirm';
@@ -22,6 +22,8 @@ import AppModal from '../core/modal/AppModal.vue';
 import { parseNumberInput } from '../core/number-input';
 import { currentLang, msg, t, text, type Message } from '../i18n';
 import { catalogApi } from '../plant-catalog/catalog-api';
+import { withCultivar } from '../plant-catalog/cultivars';
+import { byPlant, cultivarsApi, type Cultivar } from '../plant-catalog/cultivars-api';
 import { plantName } from '../plant-catalog/labels';
 import { photosApi } from '../plant-catalog/photos-api';
 import { validateBedForm } from './bed-form';
@@ -45,9 +47,16 @@ const beds = ref<Bed[]>([]);
 const grids = shallowRef<Record<string, Grid>>({});
 const plants = ref<Plant[]>([]);
 
-/** Your main photo of each plant, by plant id; empty until loaded (or if that fails). */
+/** Your cultivars, to plant and to name in the grid; empty if they fail to load. */
+const cultivars = ref<Cultivar[]>([]);
+const cultivarsByPlant = computed(() => byPlant(cultivars.value));
+const cultivarNames = computed(() => new Map(cultivars.value.map((c) => [c.id, c.name])));
+
+/** A photo for each plant, by plant id; empty until loaded (or if that fails). */
 const mainPhotos = shallowRef<ReadonlyMap<string, PlantPhoto>>(new Map());
-/** Plants whose photo didn't load: their cells look as without one. */
+/** Each cultivar's main photo, by cultivar id. */
+const cultivarPhotos = shallowRef<ReadonlyMap<string, PlantPhoto>>(new Map());
+/** Photos that didn't load (by photo id): their cells fall back to the next one, or none. */
 const brokenPhotos = ref(new Set<string>());
 
 /**
@@ -76,10 +85,36 @@ function plantLabel(plantId: string): string {
   return plantLabels.value.get(plantId) ?? t('garden.unknownPlant');
 }
 
+/** A planting's cultivar name, if it names one. */
+function cultivarName(planting: Planting): string | null {
+  return planting.cultivar_id ? (cultivarNames.value.get(planting.cultivar_id) ?? null) : null;
+}
+
+/**
+ * A planting's name: its plant's with its cultivar, your own copies marked after it
+ * ("Levandule ‘Hidcote’ (vlastní)").
+ */
+function plantingLabel(planting: Planting): string {
+  const cultivar = cultivarName(planting);
+  if (!cultivar) return plantLabel(planting.plant_id);
+  const plant = plants.value.find((p) => p.id === planting.plant_id);
+  if (!plant) return withCultivar(t('garden.unknownPlant'), cultivar);
+  const name = withCultivar(plantName(plant, currentLang()), cultivar);
+  return plant.user_id ? t('garden.ownPlant', { name }) : name;
+}
+
+/** Your cultivars of a plant, by name. */
+function cultivarsOf(plantId: string): Cultivar[] {
+  return cultivarsByPlant.value.get(plantId) ?? [];
+}
+
 // --- Planting and taking out ---------------------------------------------------------------
 
 const selected = shallowRef<SelectedCell | null>(null);
 const newPlantId = ref('');
+/** Optional: one of the chosen plant's cultivars. */
+const newCultivarId = ref('');
+watch(newPlantId, () => (newCultivarId.value = ''));
 const newPlantedDate = ref(toIsoDate(new Date()));
 const cellError = ref<Message | null>(null);
 const busy = ref(false);
@@ -92,6 +127,7 @@ function isSelected(bed: Bed, row: number, col: number): boolean {
 function selectCell(bed: Bed, row: number, col: number, planting: Planting | null) {
   selected.value = { bed, row, col, planting };
   newPlantId.value = '';
+  newCultivarId.value = '';
   newPlantedDate.value = toIsoDate(new Date());
   cellError.value = null;
 }
@@ -112,9 +148,18 @@ async function assign() {
       col: cell.col,
       plant_id: newPlantId.value,
       planted_date: newPlantedDate.value,
-      cultivar_id: null, // picking a cultivar comes with the cultivars UI
+      cultivar_id: newCultivarId.value || null,
     }),
   );
+}
+
+/** Sets which of its plant's cultivars a planted cell is, or none. */
+async function changeCultivar(event: Event) {
+  const cell = selected.value;
+  if (!cell?.planting) return;
+  const plantingId = cell.planting.id;
+  const cultivarId = (event.target as HTMLSelectElement).value || null;
+  await runOnCell(cell, () => gardenApi.setCultivar(plantingId, cultivarId));
 }
 
 async function remove() {
@@ -148,28 +193,50 @@ async function runOnCell(cell: SelectedCell, change: () => Promise<unknown>) {
 // --- Loading -------------------------------------------------------------------------------
 
 /** The garden works without photos, so a failure here is only logged. */
-async function loadMainPhotos() {
+function loadMainPhotos() {
+  photosApi
+    .mainPhotos()
+    .then((photos) => (mainPhotos.value = photos))
+    .catch((e: unknown) => console.error('Could not load the plant photos:', messageOf(e)));
+  cultivarsApi
+    .mainPhotos()
+    .then((photos) => (cultivarPhotos.value = photos))
+    .catch((e: unknown) => console.error('Could not load the cultivar photos:', messageOf(e)));
+}
+
+/** The garden works without cultivar names too: cells then show just the plant. */
+async function loadCultivars(): Promise<Cultivar[]> {
   try {
-    mainPhotos.value = await photosApi.mainPhotos();
+    return await cultivarsApi.listAll();
   } catch (e) {
-    console.error('Could not load the plant photos:', messageOf(e));
+    console.error('Could not load the cultivars:', messageOf(e));
+    return [];
   }
 }
 
-/** A planted cell's photo, unless it failed to load. */
-function cellPhoto(plantId: string): PlantPhoto | null {
-  return brokenPhotos.value.has(plantId) ? null : (mainPhotos.value.get(plantId) ?? null);
+/** A planted cell's photo: its cultivar's if it has one, else its plant's; none that failed. */
+function cellPhoto(planting: Planting): PlantPhoto | null {
+  const candidates = [
+    planting.cultivar_id ? cultivarPhotos.value.get(planting.cultivar_id) : undefined,
+    mainPhotos.value.get(planting.plant_id),
+  ];
+  return candidates.find((p) => p && !brokenPhotos.value.has(p.id)) ?? null;
 }
 
-function markPhotoBroken(plantId: string) {
-  brokenPhotos.value = new Set(brokenPhotos.value).add(plantId);
+function markPhotoBroken(photoId: string) {
+  brokenPhotos.value = new Set(brokenPhotos.value).add(photoId);
 }
 
 async function load() {
-  void loadMainPhotos();
+  loadMainPhotos();
   try {
-    const [bedList, plantList] = await Promise.all([gardenApi.listBeds(), catalogApi.list()]);
+    const [bedList, plantList, cultivarList] = await Promise.all([
+      gardenApi.listBeds(),
+      catalogApi.list(),
+      loadCultivars(),
+    ]);
     plants.value = plantList;
+    cultivars.value = cultivarList;
     beds.value = bedList;
     await Promise.all(bedList.map((bed) => refreshBed(bed)));
   } catch (e) {
@@ -228,7 +295,7 @@ async function removeSlot(bed: Bed, cell: EditCell) {
   if (cell.planting) {
     const confirmed = await confirm.ask({
       title: t('garden.removeSlotTitle'),
-      message: t('garden.removeSlotMessage', { plant: plantLabel(cell.planting.plant_id) }),
+      message: t('garden.removeSlotMessage', { plant: plantingLabel(cell.planting) }),
       confirmLabel: t('garden.removeSlotConfirm'),
       cancelLabel: t('common.cancel'),
       danger: true,
@@ -419,7 +486,7 @@ void load();
                             row: cell.row + 1,
                             col: cell.col + 1,
                             content: cell.planting
-                              ? plantLabel(cell.planting.plant_id)
+                              ? plantingLabel(cell.planting)
                               : t('garden.empty'),
                           })
                         "
@@ -427,7 +494,7 @@ void load();
                       >
                         <AppSpinner v-if="editBusy === `remove:${cell.row}:${cell.col}`" />
                         <template v-else>
-                          {{ cell.planting ? plantLabel(cell.planting.plant_id) : '' }}
+                          {{ cell.planting ? plantingLabel(cell.planting) : '' }}
                           <AppIcon name="x-lg" class="remove-mark" />
                         </template>
                       </button>
@@ -484,30 +551,39 @@ void load();
                         type="button"
                         :class="{
                           planted: !!cell,
-                          'with-photo': !!cell && !!cellPhoto(cell.plant_id),
+                          'with-photo': !!cell && !!cellPhoto(cell),
                           selected: isSelected(bed, r, c),
                         }"
-                        :title="cell ? plantLabel(cell.plant_id) : ''"
+                        :title="cell ? plantingLabel(cell) : ''"
                         :aria-label="
                           t('garden.cellLabel', {
                             row: r + 1,
                             col: c + 1,
-                            content: cell ? plantLabel(cell.plant_id) : t('garden.empty'),
+                            content: cell ? plantingLabel(cell) : t('garden.empty'),
                           })
                         "
                         @click="selectCell(bed, r, c, cell)"
                       >
-                        <template v-if="cell && cellPhoto(cell.plant_id)">
+                        <template v-if="cell && cellPhoto(cell)">
                           <img
-                            :src="cellPhoto(cell.plant_id)!.display_url"
+                            :src="cellPhoto(cell)!.display_url"
                             alt=""
                             loading="lazy"
                             referrerpolicy="no-referrer"
-                            @error="markPhotoBroken(cell.plant_id)"
+                            @error="markPhotoBroken(cellPhoto(cell)!.id)"
                           />
+                          <span v-if="cultivarName(cell)" class="cell-cultivar">{{
+                            cultivarName(cell)
+                          }}</span>
                           <span class="cell-name">{{ plantLabel(cell.plant_id) }}</span>
                         </template>
-                        <template v-else>{{ cell ? plantLabel(cell.plant_id) : '+' }}</template>
+                        <template v-else-if="cell">
+                          <span v-if="cultivarName(cell)" class="d-block cell-cultivar-line">{{
+                            cultivarName(cell)
+                          }}</span>
+                          {{ plantLabel(cell.plant_id) }}
+                        </template>
+                        <template v-else>+</template>
                       </button>
                     </td>
                   </tr>
@@ -534,11 +610,38 @@ void load();
                 <p>
                   {{
                     t('garden.plantedOn', {
-                      plant: plantLabel(selected.planting.plant_id),
+                      plant: plantingLabel(selected.planting),
                       date: selected.planting.planted_date,
                     })
                   }}
                 </p>
+                <div
+                  v-if="cultivarsOf(selected.planting.plant_id).length"
+                  class="mb-3 planted-cultivar"
+                >
+                  <label class="form-label small mb-1" :for="'planted-cultivar-' + bed.id">{{
+                    t('garden.cultivar')
+                  }}</label>
+                  <select
+                    :id="'planted-cultivar-' + bed.id"
+                    class="form-select"
+                    name="plantedCultivar"
+                    :disabled="busy"
+                    @change="changeCultivar"
+                  >
+                    <option value="" :selected="!selected.planting.cultivar_id">
+                      {{ t('plant.notSet') }}
+                    </option>
+                    <option
+                      v-for="cultivar in cultivarsOf(selected.planting.plant_id)"
+                      :key="cultivar.id"
+                      :value="cultivar.id"
+                      :selected="selected.planting.cultivar_id === cultivar.id"
+                    >
+                      {{ cultivar.name }}
+                    </option>
+                  </select>
+                </div>
                 <button
                   type="button"
                   class="btn btn-outline-danger btn-sm"
@@ -552,7 +655,7 @@ void load();
                 </button>
               </template>
               <form v-else class="row g-2 align-items-end" novalidate @submit.prevent="assign">
-                <div class="col-sm-6">
+                <div class="col-sm-6 col-lg">
                   <label class="form-label small mb-1" :for="'plant-' + bed.id">{{
                     t('garden.plant')
                   }}</label>
@@ -568,7 +671,27 @@ void load();
                     </option>
                   </select>
                 </div>
-                <div class="col-sm-4">
+                <div v-if="cultivarsOf(newPlantId).length" class="col-sm-6 col-lg">
+                  <label class="form-label small mb-1" :for="'cultivar-' + bed.id">{{
+                    t('garden.cultivar')
+                  }}</label>
+                  <select
+                    :id="'cultivar-' + bed.id"
+                    v-model="newCultivarId"
+                    class="form-select"
+                    name="cultivar"
+                  >
+                    <option value="">{{ t('plant.notSet') }}</option>
+                    <option
+                      v-for="cultivar in cultivarsOf(newPlantId)"
+                      :key="cultivar.id"
+                      :value="cultivar.id"
+                    >
+                      {{ cultivar.name }}
+                    </option>
+                  </select>
+                </div>
+                <div class="col-sm-4 col-lg-3">
                   <label class="form-label small mb-1" :for="'planted-' + bed.id">{{
                     t('garden.planted')
                   }}</label>
@@ -707,7 +830,15 @@ void load();
   color: #2f5a1b;
   font-weight: 600;
 }
-/* With a photo: the picture fills the cell, the name sits on a dark band at the bottom. */
+/* A cultivar's name: in a cell without a photo, its first line. */
+.bed-grid button .cell-cultivar-line {
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* With a photo: the picture fills the cell, the name sits on a dark band at the bottom
+   (a cultivar's on one at the top). */
 .bed-grid button.with-photo {
   position: relative;
   padding: 0;
@@ -719,6 +850,20 @@ void load();
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.bed-grid button.with-photo .cell-cultivar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 0.1rem 0.2rem;
+  background: linear-gradient(rgba(0, 0, 0, 0.6), transparent);
+  font-size: 0.7rem;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 .bed-grid button.with-photo .cell-name {
   position: absolute;

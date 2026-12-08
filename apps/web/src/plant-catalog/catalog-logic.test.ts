@@ -5,6 +5,8 @@ import type { Plant, PlantCare } from '@samwise/shared';
 import { parseNumberInput } from '../core/number-input';
 import { msg } from '../i18n';
 import { fillFromCare, filterPlants, validateNewPlantForm, type CareFields } from './catalog-list';
+import { cultivarInput, validateCultivarForm, withCultivar } from './cultivars';
+import { byPlant, type Cultivar } from './cultivars-api';
 import {
   formToChanges,
   linkHost,
@@ -56,6 +58,46 @@ describe('filterPlants', () => {
 
   it('returns an empty array when nothing matches', () => {
     expect(filterPlants(plants, 'zzz')).toEqual([]);
+  });
+
+  it('finds a plant by the name of one of your cultivars of it', () => {
+    const basil = plants.find((p) => p.name === 'Basil')!;
+    const names = new Map([[basil.id, ['Genovese', 'Thai']]]);
+    expect(filterPlants(plants, 'thai', names).map((p) => p.name)).toEqual(['Basil']);
+    expect(filterPlants(plants, 'thai')).toEqual([]);
+  });
+});
+
+describe('the cultivar form', () => {
+  it('requires a name of at most 100 characters, and a web address as the link', () => {
+    expect(validateCultivarForm(' ', '')).toEqual(msg('cultivars.errors.nameRequired'));
+    expect(validateCultivarForm('x'.repeat(101), '')).toEqual(
+      msg('cultivars.errors.nameTooLong', { max: 100 }),
+    );
+    expect(validateCultivarForm('Hidcote', 'example.com')).toEqual(
+      msg('plant.errors.sourceUrlInvalid'),
+    );
+    expect(validateCultivarForm(' Hidcote ', ' https://example.com ')).toBeNull();
+  });
+
+  it('sends trimmed fields, empty ones as null', () => {
+    expect(cultivarInput(' Hidcote ', '  ', '')).toEqual({
+      name: 'Hidcote',
+      notes: null,
+      source_url: null,
+    });
+  });
+
+  it('writes a cultivar after its plant, as gardeners do', () => {
+    expect(withCultivar('Lavender', 'Hidcote')).toBe('Lavender ‘Hidcote’');
+    expect(withCultivar('Lavender', null)).toBe('Lavender');
+  });
+
+  it('groups cultivars by plant, each plant’s by name', () => {
+    const c = (id: string, plant_id: string, name: string) => ({ id, plant_id, name }) as Cultivar;
+    const grouped = byPlant([c('1', 'a', 'Munstead'), c('2', 'b', 'Thai'), c('3', 'a', 'Hidcote')]);
+    expect(grouped.get('a')!.map((x) => x.name)).toEqual(['Hidcote', 'Munstead']);
+    expect(grouped.get('b')!.map((x) => x.name)).toEqual(['Thai']);
   });
 });
 

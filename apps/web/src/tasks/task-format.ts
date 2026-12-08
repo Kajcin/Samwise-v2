@@ -16,8 +16,9 @@ export const appTranslator: Translator = { lang: currentLang, t: translate };
 
 /**
  * A task's text in parts, for <app-task-text>: "Harvest — Tomato (Herbs: row 1 col 2)",
- * or for several plants "(3×: Herbs: row 1 col 2; row 2 col 1; Shade: row 3 col 1)".
- * Manual tasks have just the type.
+ * or for several plants "(3×: Herbs: row 1 col 2; row 2 col 1; Shade: row 3 col 1)", each
+ * cell with its cultivar if it has one ("row 1 col 2 ‘Cherry’"). Manual tasks have just
+ * the type.
  */
 export interface TaskText {
   type: string;
@@ -33,7 +34,10 @@ export function taskText(task: Task, i18n: Translator = appTranslator): TaskText
   const places = taskPlaces(task);
   const beds: { id: string; bed: string; cells: string[] }[] = [];
   for (const p of places) {
-    const cell = i18n.t('tasks.cell', { row: p.cell_row + 1, col: p.cell_col + 1 });
+    const where = i18n.t('tasks.cell', { row: p.cell_row + 1, col: p.cell_col + 1 });
+    const cell = p.cultivar
+      ? i18n.t('tasks.cellCultivar', { cell: where, cultivar: p.cultivar.name })
+      : where;
     const last = beds[beds.length - 1];
     if (last?.id === p.bed.id) last.cells.push(cell);
     else beds.push({ id: p.bed.id, bed: p.bed.name, cells: [cell] });

@@ -67,12 +67,15 @@ async function placesOf(db: Db, taskIds: string[]): Promise<Map<string, TaskPlac
     .selectFrom('task_plantings')
     .innerJoin('plantings', 'plantings.id', 'task_plantings.planting_id')
     .innerJoin('beds', 'beds.id', 'plantings.bed_id')
+    .leftJoin('plant_cultivars', 'plant_cultivars.id', 'plantings.cultivar_id')
     .select([
       'task_plantings.task_id',
       'plantings.cell_row',
       'plantings.cell_col',
       'beds.id as bed_id',
       'beds.name as bed_name',
+      'plant_cultivars.id as cultivar_id',
+      'plant_cultivars.name as cultivar_name',
     ])
     .where('task_plantings.task_id', 'in', taskIds)
     .execute();
@@ -84,6 +87,8 @@ async function placesOf(db: Db, taskIds: string[]): Promise<Map<string, TaskPlac
       cell_row: l.cell_row,
       cell_col: l.cell_col,
       bed: { id: l.bed_id, name: l.bed_name },
+      cultivar:
+        l.cultivar_id && l.cultivar_name ? { id: l.cultivar_id, name: l.cultivar_name } : null,
     });
     byTask.set(l.task_id, list);
   }

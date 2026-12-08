@@ -9,6 +9,7 @@ import type {
   CultivarFields,
 } from '@samwise/shared';
 import { getPlant } from '../catalog/service.js';
+import { ofCultivar, queueUpcomingTaskEvents } from '../calendar/outbox.js';
 import type { Db } from '../db/index.js';
 import type { Database } from '../db/schema.js';
 import { DomainError, isUniqueViolation, notFound } from '../errors.js';
@@ -96,11 +97,13 @@ async function ownCultivar(trx: Trx, userId: string, cultivarId: string) {
   return row;
 }
 
+/** Edits the cultivar; a new name goes into the events of its plantings' upcoming tasks. */
 export async function updateCultivar(
   db: Db,
   userId: string,
   cultivarId: string,
   changes: CultivarChanges,
+  today: string,
 ): Promise<Cultivar> {
   return db.transaction().execute(async (trx) => {
     const current = await ownCultivar(trx, userId, cultivarId);
@@ -112,6 +115,9 @@ export async function updateCultivar(
       .returning(CULTIVAR_COLUMNS)
       .executeTakeFirstOrThrow()
       .catch(duplicateName);
+    if (row.name !== current.name) {
+      await queueUpcomingTaskEvents(trx, userId, today, ofCultivar(cultivarId));
+    }
     return toCultivar(row);
   });
 }
@@ -154,6 +160,7 @@ export async function deleteCultivar(
   db: Db,
   userId: string,
   cultivarId: string,
+  today: string,
 ): Promise<string[]> {
   return db.transaction().execute(async (trx) => {
     await ownCultivar(trx, userId, cultivarId);
@@ -166,6 +173,8 @@ export async function deleteCultivar(
       .where('cultivar_id', '=', cultivarId)
       .where('storage_path', 'is not', null)
       .execute();
+    // Upcoming tasks of its past plantings (done ahead of time) lose its name.
+    await queueUpcomingTaskEvents(trx, userId, today, ofCultivar(cultivarId));
     // Its photos cascade; its past plantings lose their cultivar (on delete set null).
     await trx.deleteFrom('plant_cultivars').where('id', '=', cultivarId).execute();
     return uploads.map((u) => u.storage_path!);

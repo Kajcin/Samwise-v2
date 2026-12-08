@@ -116,7 +116,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(gardenRoutes({ db, now }));
   const photos = deps.photos ?? diskPhotoStorage(config.PHOTO_DIR);
   app.register(catalogRoutes({ db, now, photos }));
-  app.register(cultivarRoutes({ db, photos }));
+  app.register(cultivarRoutes({ db, now, photos }));
   app.register(taskRoutes({ db, now }));
   app.register(photoRoutes({ db, storage: photos }));
   app.register(preferenceRoutes({ db, now }));

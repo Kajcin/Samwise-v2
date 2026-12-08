@@ -84,3 +84,30 @@ export function inBed(bedId: string): TaskFilter {
         .where('plantings.status', '=', 'active'),
     );
 }
+
+/** Tasks linked to a planting (its cultivar is in their events). */
+export function ofPlanting(plantingId: string): TaskFilter {
+  return (eb) =>
+    eb(
+      'tasks.id',
+      'in',
+      eb
+        .selectFrom('task_plantings')
+        .select('task_plantings.task_id')
+        .where('task_plantings.planting_id', '=', plantingId),
+    );
+}
+
+/** Tasks linked to the plantings of a cultivar (its name is in their events). */
+export function ofCultivar(cultivarId: string): TaskFilter {
+  return (eb) =>
+    eb(
+      'tasks.id',
+      'in',
+      eb
+        .selectFrom('task_plantings')
+        .innerJoin('plantings', 'plantings.id', 'task_plantings.planting_id')
+        .select('task_plantings.task_id')
+        .where('plantings.cultivar_id', '=', cultivarId),
+    );
+}

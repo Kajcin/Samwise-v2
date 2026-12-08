@@ -1,6 +1,6 @@
 # Cultivars
 
-Status: phase 1 done (schema and cultivars API); phases 2-7 to do.
+Status: phases 1 and 2 done (schema, cultivars API, plantings and tasks); phases 3-7 to do.
 
 Record which cultivars of a plant you grow ("Hidcote" and "Munstead" lavender), where each
 one is planted, and photos of each. A cultivar shares everything that decides care with its
@@ -80,8 +80,9 @@ source_url}`: the plant may be built-in or the user's own. A duplicate name is
   `GET /api/cultivars/:id/deletion-check` says which beds, for the confirmation.
 - **Plantings**: `POST /api/beds/:id/plantings` takes an optional `cultivar_id`;
   new `PATCH /api/plantings/:id {cultivar_id}` sets or clears it (400
-  `cultivar_not_found` when it isn't one of the user's cultivars of that plant).
-  Planting responses include `cultivar_id`.
+  `cultivar_not_found` when it isn't one of the user's cultivars of that plant, also
+  another user's). A past planting can be changed too, to correct its history. Planting
+  responses include `cultivar_id`.
 - **Photos**: `POST /api/plants/:id/photos` and `.../photos/upload` take an optional
   `cultivar_id` (body / query). `GET /api/plants/:id/photos` returns the plant's and its
   cultivars' photos, each with `cultivar_id`. `PUT /api/photos/:id/main` makes a photo the
@@ -109,7 +110,8 @@ source_url}`: the plant may be built-in or the user's own. A duplicate name is
 
 **Google Calendar**, in the same transaction as the change (CLAUDE.md): renaming a
 cultivar queues the upcoming tasks of its plantings, changing a planting's cultivar queues
-that planting's upcoming tasks, and copying and making a cultivar queue every task they
+that planting's upcoming tasks, deleting a cultivar queues the upcoming tasks of its past
+plantings (done ahead of time), and copying and making a cultivar queue every task they
 move or delete. The event's places name the cultivar
 ("Bylinky: řádek 1, sloupec 2 (Hidcote)", in `calendar/events.ts`).
 
@@ -150,8 +152,11 @@ Each ends with green tests, a clean build, the UI checked at 1280 and 390 px, an
    The tests set a planting's or photo's cultivar in the database: the endpoints for that
    come in phases 2 and 3, with the tests that another user can't plant or photograph with
    your cultivars.
-2. **Plantings and tasks**: `cultivar_id` on plantings, `PATCH /api/plantings/:id`, the
-   cultivar in task places and calendar events, with the queueing.
+2. **Plantings and tasks (done)**: `cultivar_id` on plantings (`POST
+/api/beds/:id/plantings`, `PATCH /api/plantings/:id`), the cultivar in task places and
+   calendar events, with the queueing (`ofPlanting`, `ofCultivar` in `calendar/outbox.ts`).
+   Tests in `cultivars.test.ts` (another user can't plant with your cultivars or change your
+   plantings), `calendar.test.ts` and `calendar-events.test.ts`.
 3. **Photos**: photos per cultivar, the two kinds of main photo, catalog thumbnails.
 4. **Web app**: the plant page's cultivars card and cultivar photos, the garden's
    cultivar picker and cells, the catalog count and search, task texts.

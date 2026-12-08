@@ -315,6 +315,41 @@ describe('queueing task changes for the calendar', () => {
     expect(await queuedIds()).toEqual([first!.id]);
   });
 
+  it('a cultivar’s name in the events: changing a planting’s cultivar or renaming it queues them', async () => {
+    const user = await signIn();
+    await connect(user);
+    const cherry = (
+      await call(user, 'POST', `/api/plants/${TOMATO}/cultivars`, { name: 'Cherry' })
+    ).json();
+    const { planting } = await bedWithTomato(user);
+    const ofPlanting = async (plantingId: string) =>
+      (
+        await db
+          .selectFrom('task_plantings')
+          .innerJoin('tasks', 'tasks.id', 'task_plantings.task_id')
+          .select('tasks.id')
+          .where('task_plantings.planting_id', '=', plantingId)
+          .where('tasks.due_date', '>=', TODAY)
+          .execute()
+      )
+        .map((t) => t.id)
+        .sort();
+    const upcoming = await ofPlanting(planting.id);
+    expect(upcoming.length).toBeGreaterThan(0);
+    await clearQueue();
+
+    await call(user, 'PATCH', `/api/plantings/${planting.id}`, { cultivar_id: cherry.id });
+    expect(await queuedIds()).toEqual(upcoming);
+    await clearQueue();
+    await call(user, 'PATCH', `/api/plantings/${planting.id}`, { cultivar_id: cherry.id });
+    expect(await queuedIds()).toEqual([]); // no change
+
+    await call(user, 'PATCH', `/api/cultivars/${cherry.id}`, { notes: 'Sweet' });
+    expect(await queuedIds()).toEqual([]);
+    await call(user, 'PATCH', `/api/cultivars/${cherry.id}`, { name: 'Sungold' });
+    expect(await queuedIds()).toEqual(upcoming);
+  });
+
   it('renaming a bed, or a slot that moves its plants, queues the events that say where', async () => {
     const user = await signIn();
     await connect(user);
@@ -385,6 +420,27 @@ describe('the calendar worker', () => {
     );
     expect(await queued()).toEqual([]);
     expect(fake.log.refreshed).toBe(0);
+  });
+
+  it('names the cultivar after its place', async () => {
+    const user = await signIn();
+    await connect(user);
+    const cherry = (
+      await call(user, 'POST', `/api/plants/${TOMATO}/cultivars`, { name: 'Cherry' })
+    ).json();
+    const bed = (await call(user, 'POST', '/api/beds', { name: 'Herbs', rows: 2, cols: 2 })).json();
+    await call(user, 'POST', `/api/beds/${bed.id}/plantings`, {
+      plant_id: TOMATO,
+      cultivar_id: cherry.id,
+      row: 0,
+      col: 1,
+      planted_date: TODAY,
+    });
+
+    await sync();
+
+    const seed = fake.log.upserts.find((u) => u.task.task_type === 'seed_start')!;
+    expect(seed.task.location).toBe('Herbs: row 1 col 2 (Cherry)');
   });
 
   it('syncs the task as it is now, in the user’s language', async () => {

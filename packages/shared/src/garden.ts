@@ -25,6 +25,8 @@ export const planting = z.object({
   /** YYYY-MM-DD */
   planted_date: z.iso.date(),
   status: z.enum(['active', 'removed']),
+  /** One of the user's cultivars of its plant, or null. */
+  cultivar_id: z.guid().nullable(),
 });
 export type Planting = z.infer<typeof planting>;
 
@@ -47,8 +49,14 @@ export const createPlantingBody = z.object({
   col: z.number().int().min(0),
   plant_id: z.guid(),
   planted_date: z.iso.date(),
+  /** Optional: one of the user's cultivars of the plant. */
+  cultivar_id: z.guid().nullable().default(null),
 });
 export type CreatePlanting = z.infer<typeof createPlantingBody>;
+
+/** Sets or clears which cultivar of its plant a planting is. */
+export const updatePlantingBody = z.object({ cultivar_id: z.guid().nullable() });
+export type UpdatePlanting = z.infer<typeof updatePlantingBody>;
 
 /**
  * Why a garden change was refused (the `error` of a 409 or 400 response).
@@ -56,6 +64,8 @@ export type CreatePlanting = z.infer<typeof createPlantingBody>;
  * - slot_not_found, slot_last: removing a slot
  * - bed_not_empty: deleting a bed that still has plants
  * - cell_occupied, not_a_slot, plant_not_found: planting
+ * - cultivar_not_found: planting with, or changing to, a cultivar that isn't one of the
+ *   user's cultivars of the plant
  */
 export const gardenErrors = [
   'slot_exists',
@@ -67,5 +77,6 @@ export const gardenErrors = [
   'cell_occupied',
   'not_a_slot',
   'plant_not_found',
+  'cultivar_not_found',
 ] as const;
 export type GardenError = (typeof gardenErrors)[number];

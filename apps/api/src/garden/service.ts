@@ -7,8 +7,9 @@ import {
   type CreateBed,
   type CreatePlanting,
   type Planting,
+  type UpdatePlanting,
 } from '@samwise/shared';
-import { inBed, queueUpcomingTaskEvents } from '../calendar/outbox.js';
+import { inBed, ofPlanting, queueUpcomingTaskEvents } from '../calendar/outbox.js';
 import type { Db } from '../db/index.js';
 import type { Database } from '../db/schema.js';
 import { DomainError, isUniqueViolation, notFound } from '../errors.js';
@@ -27,6 +28,7 @@ const PLANTING_COLUMNS = [
   'plant_id',
   'planted_date',
   'status',
+  'cultivar_id',
 ] as const;
 
 // --- Beds -------------------------------------------------------------------------------
@@ -260,6 +262,8 @@ export async function createPlanting(
       .where((eb) => eb.or([eb('user_id', 'is', null), eb('user_id', '=', userId)]))
       .executeTakeFirst();
     if (!plant) throw new DomainError(400, 'plant_not_found');
+    if (values.cultivar_id)
+      await assertCultivarOf(trx, userId, values.plant_id, values.cultivar_id);
 
     let planting: Planting;
     try {
@@ -272,6 +276,7 @@ export async function createPlanting(
           cell_col: values.col,
           plant_id: values.plant_id,
           planted_date: values.planted_date,
+          cultivar_id: values.cultivar_id,
         })
         .returning(PLANTING_COLUMNS)
         .executeTakeFirstOrThrow();
@@ -283,6 +288,58 @@ export async function createPlanting(
     }
     await syncPlantTasks(trx, userId, values.plant_id, { today, prune: true });
     return planting;
+  });
+}
+
+/** The cultivar must be one of the user's cultivars of the plant. */
+async function assertCultivarOf(
+  trx: Trx,
+  userId: string,
+  plantId: string,
+  cultivarId: string,
+): Promise<void> {
+  const cultivar = await trx
+    .selectFrom('plant_cultivars')
+    .select('id')
+    .where('id', '=', cultivarId)
+    .where('user_id', '=', userId)
+    .where('plant_id', '=', plantId)
+    .executeTakeFirst();
+  if (!cultivar) throw new DomainError(400, 'cultivar_not_found');
+}
+
+/**
+ * Sets or clears which cultivar of its plant a planting is (also of a past planting, to
+ * correct its history). The upcoming tasks it's in name the cultivar in their events.
+ */
+export async function updatePlanting(
+  db: Db,
+  userId: string,
+  plantingId: string,
+  changes: UpdatePlanting,
+  today: string,
+): Promise<Planting> {
+  return db.transaction().execute(async (trx) => {
+    const planting = await trx
+      .selectFrom('plantings')
+      .select(PLANTING_COLUMNS)
+      .where('id', '=', plantingId)
+      .where('user_id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!planting) throw notFound();
+    if (planting.cultivar_id === changes.cultivar_id) return planting;
+    if (changes.cultivar_id) {
+      await assertCultivarOf(trx, userId, planting.plant_id, changes.cultivar_id);
+    }
+    const updated = await trx
+      .updateTable('plantings')
+      .set({ cultivar_id: changes.cultivar_id })
+      .where('id', '=', plantingId)
+      .returning(PLANTING_COLUMNS)
+      .executeTakeFirstOrThrow();
+    await queueUpcomingTaskEvents(trx, userId, today, ofPlanting(plantingId));
+    return updated;
   });
 }
 

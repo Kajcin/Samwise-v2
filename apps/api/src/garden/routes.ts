@@ -7,6 +7,7 @@ import {
   createBedBody,
   createPlantingBody,
   planting,
+  updatePlantingBody,
   renameBedBody,
 } from '@samwise/shared';
 import { utcToday } from '../dates.js';
@@ -111,6 +112,25 @@ export function gardenRoutes(deps: { db: Db; now: () => Date }) {
               utcToday(now()),
             ),
           ),
+    );
+
+    api.patch(
+      '/api/plantings/:plantingId',
+      {
+        schema: {
+          params: z.object({ plantingId: z.guid() }),
+          body: updatePlantingBody,
+          response: { 200: planting },
+        },
+      },
+      (request) =>
+        garden.updatePlanting(
+          db,
+          userId(request),
+          request.params.plantingId,
+          request.body,
+          utcToday(now()),
+        ),
     );
 
     api.delete(

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { cultivar, cultivarChanges, cultivarDeletionCheck, cultivarFields } from '@samwise/shared';
+import { utcToday } from '../dates.js';
 import type { Db } from '../db/index.js';
 import type { PhotoStorage } from '../photos/storage.js';
 import * as cultivars from './service.js';
@@ -9,8 +10,8 @@ import * as cultivars from './service.js';
 const plantParams = z.object({ plantId: z.guid() });
 const cultivarParams = z.object({ cultivarId: z.guid() });
 
-export function cultivarRoutes(deps: { db: Db; photos: PhotoStorage }) {
-  const { db, photos } = deps;
+export function cultivarRoutes(deps: { db: Db; now: () => Date; photos: PhotoStorage }) {
+  const { db, now, photos } = deps;
 
   return async function plugin(app: FastifyInstance) {
     const api = app.withTypeProvider<ZodTypeProvider>();
@@ -47,7 +48,13 @@ export function cultivarRoutes(deps: { db: Db; photos: PhotoStorage }) {
       '/api/cultivars/:cultivarId',
       { schema: { params: cultivarParams, body: cultivarChanges, response: { 200: cultivar } } },
       (request) =>
-        cultivars.updateCultivar(db, userId(request), request.params.cultivarId, request.body),
+        cultivars.updateCultivar(
+          db,
+          userId(request),
+          request.params.cultivarId,
+          request.body,
+          utcToday(now()),
+        ),
     );
 
     api.get(
@@ -64,6 +71,7 @@ export function cultivarRoutes(deps: { db: Db; photos: PhotoStorage }) {
           db,
           userId(request),
           request.params.cultivarId,
+          utcToday(now()),
         );
         await photos.remove(uploads); // after the commit: the rows are gone, now the files
         return reply.code(204).send();

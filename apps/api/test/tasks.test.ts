@@ -557,8 +557,8 @@ describe('GET/POST/PATCH /api/tasks', () => {
       completed_at: null,
       plant: { name: 'Tomato', name_cs: 'Rajče' },
       places: [
-        { cell_row: 0, cell_col: 0, bed: { id: bed.id, name: 'Bed' } },
-        { cell_row: 0, cell_col: 1, bed: { id: bed.id, name: 'Bed' } },
+        { cell_row: 0, cell_col: 0, bed: { id: bed.id, name: 'Bed' }, cultivar: null },
+        { cell_row: 0, cell_col: 1, bed: { id: bed.id, name: 'Bed' }, cultivar: null },
       ],
     });
   });

@@ -15,11 +15,15 @@ function formatCell(row: number, col: number, language: Language): string {
   return language === 'cs' ? `řádek ${row}, sloupec ${col}` : `row ${row} col ${col}`;
 }
 
-/** The places one line per bed, as the app shows them: "Herbs: row 1 col 4; row 3 col 2". */
+/**
+ * The places one line per bed, as the app shows them, each cell's cultivar after it:
+ * "Herbs: row 1 col 4 (Hidcote); row 3 col 2".
+ */
 function formatPlaces(places: TaskPlace[], language: Language): string {
   const lines: { bedId: string; bed: string; cells: string[] }[] = [];
   for (const p of places) {
-    const cell = formatCell(p.cell_row + 1, p.cell_col + 1, language);
+    const cultivar = p.cultivar ? ` (${p.cultivar.name})` : '';
+    const cell = formatCell(p.cell_row + 1, p.cell_col + 1, language) + cultivar;
     const last = lines[lines.length - 1];
     if (last?.bedId === p.bed.id) last.cells.push(cell);
     else lines.push({ bedId: p.bed.id, bed: p.bed.name, cells: [cell] });

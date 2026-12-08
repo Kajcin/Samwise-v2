@@ -17,10 +17,11 @@ const base: Task = {
   plant: null,
   places: [],
 };
-const place = (bedId: string, bed: string, row: number, col: number) => ({
+const place = (bedId: string, bed: string, row: number, col: number, cultivar?: string) => ({
   cell_row: row,
   cell_col: col,
   bed: { id: bedId, name: bed },
+  cultivar: cultivar ? { id: '00000000-0000-0000-0000-0000000000c1', name: cultivar } : null,
 });
 
 describe('toEventTask', () => {
@@ -58,6 +59,18 @@ describe('toEventTask', () => {
     );
     expect(task.plant_count).toBe(3);
     expect(task.location).toBe('Herbs: row 1 col 4; row 3 col 2\nShade: row 1 col 1');
+  });
+
+  it('names each cell’s cultivar after it', () => {
+    const task = toEventTask(
+      {
+        ...base,
+        places: [place(HERBS, 'Herbs', 0, 0, 'Hidcote'), place(HERBS, 'Herbs', 0, 1)],
+      },
+      null,
+      'cs',
+    );
+    expect(task.location).toBe('Herbs: řádek 1, sloupec 1 (Hidcote); řádek 1, sloupec 2');
   });
 
   it('keeps two beds of the same name on lines of their own', () => {

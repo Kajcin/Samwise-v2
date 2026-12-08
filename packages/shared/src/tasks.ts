@@ -6,6 +6,8 @@ export const taskPlace = z.object({
   cell_row: z.number().int(),
   cell_col: z.number().int(),
   bed: z.object({ id: z.guid(), name: z.string() }),
+  /** The planting's cultivar, if it names one. */
+  cultivar: z.object({ id: z.guid(), name: z.string() }).nullable(),
 });
 export type TaskPlace = z.infer<typeof taskPlace>;
 

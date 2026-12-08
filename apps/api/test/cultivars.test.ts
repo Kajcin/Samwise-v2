@@ -1,6 +1,6 @@
 // Cultivars of a plant: adding, listing, renaming and deleting them over HTTP, who can see
 // them, and the database keys that keep a planting's or photo's cultivar to its plant
-// (docs/CULTIVARS-PLAN.md, phase 1).
+// (docs/CULTIVARS-PLAN.md, phases 1 and 2), and plantings of a cultivar.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -44,23 +44,18 @@ async function addCultivar(user: User, plantId: string, fields: object): Promise
   return res.json();
 }
 
-/** Plants the plant in a new bed; with a cultivar set in the database (its API is phase 2). */
+/** Plants the plant in a new bed, as the cultivar if given. */
 async function plant(user: User, bedName: string, plantId: string, cultivarId: string | null) {
-  const bed = (await call(user, 'POST', '/api/beds', { name: bedName, rows: 1, cols: 1 })).json();
+  const bed = (await call(user, 'POST', '/api/beds', { name: bedName, rows: 1, cols: 2 })).json();
   const res = await call(user, 'POST', `/api/beds/${bed.id}/plantings`, {
     row: 0,
     col: 0,
     plant_id: plantId,
     planted_date: TODAY,
+    ...(cultivarId ? { cultivar_id: cultivarId } : {}),
   });
   expect(res.statusCode, res.body).toBe(201);
-  const planting = res.json();
-  await db
-    .updateTable('plantings')
-    .set({ cultivar_id: cultivarId })
-    .where('id', '=', planting.id)
-    .execute();
-  return { bed, planting };
+  return { bed, planting: res.json() };
 }
 
 describe('adding and listing cultivars', () => {
@@ -221,6 +216,104 @@ describe('deleting cultivars', () => {
     await addCultivar(a, lavender.id, { name: 'Hidcote' });
     expect((await call(a, 'DELETE', `/api/plants/${lavender.id}`)).statusCode).toBe(204);
     expect((await call(a, 'GET', '/api/cultivars')).json()).toEqual([]);
+  });
+});
+
+describe('plantings of a cultivar', () => {
+  it('plants a cultivar, and lists it with the bed’s plantings', async () => {
+    const a = await signIn('a@example.com');
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry' });
+    const { bed, planting } = await plant(a, 'Veg', TOMATO, cherry.id);
+    expect(planting).toMatchObject({ plant_id: TOMATO, cultivar_id: cherry.id });
+    const plain = await call(a, 'POST', `/api/beds/${bed.id}/plantings`, {
+      row: 0,
+      col: 1,
+      plant_id: TOMATO,
+      planted_date: TODAY,
+    });
+    expect(plain.json().cultivar_id).toBeNull();
+    const listed = (await call(a, 'GET', `/api/beds/${bed.id}/plantings`)).json();
+    expect(listed.map((p: { cultivar_id: string | null }) => p.cultivar_id)).toEqual([
+      cherry.id,
+      null,
+    ]);
+  });
+
+  it('sets, changes and clears a planting’s cultivar', async () => {
+    const a = await signIn('a@example.com');
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry' });
+    const roma = await addCultivar(a, TOMATO, { name: 'Roma' });
+    const { planting } = await plant(a, 'Veg', TOMATO, null);
+    const url = `/api/plantings/${planting.id}`;
+
+    expect((await call(a, 'PATCH', url, { cultivar_id: cherry.id })).json()).toMatchObject({
+      id: planting.id,
+      cultivar_id: cherry.id,
+    });
+    expect((await call(a, 'PATCH', url, { cultivar_id: roma.id })).json().cultivar_id).toBe(
+      roma.id,
+    );
+    expect((await call(a, 'PATCH', url, { cultivar_id: null })).json().cultivar_id).toBeNull();
+    expect((await call(a, 'PATCH', url, {})).statusCode).toBe(400);
+  });
+
+  it('refuses a cultivar of another plant, another user’s, or none', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    const lavender = await addPlant(a, 'Lavender');
+    const hidcote = await addCultivar(a, lavender.id, { name: 'Hidcote' });
+    const bsCherry = await addCultivar(b, TOMATO, { name: 'Cherry' });
+    const { bed, planting } = await plant(a, 'Veg', TOMATO, null);
+
+    for (const cultivarId of [hidcote.id, bsCherry.id, '00000000-0000-0000-0000-000000000099']) {
+      const planted = await call(a, 'POST', `/api/beds/${bed.id}/plantings`, {
+        row: 0,
+        col: 1,
+        plant_id: TOMATO,
+        planted_date: TODAY,
+        cultivar_id: cultivarId,
+      });
+      expect([planted.statusCode, planted.json()]).toEqual([400, { error: 'cultivar_not_found' }]);
+      const changed = await call(a, 'PATCH', `/api/plantings/${planting.id}`, {
+        cultivar_id: cultivarId,
+      });
+      expect([changed.statusCode, changed.json()]).toEqual([400, { error: 'cultivar_not_found' }]);
+    }
+  });
+
+  it('another user’s planting is not found', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    const bsCherry = await addCultivar(b, TOMATO, { name: 'Cherry' });
+    const { planting } = await plant(a, 'Veg', TOMATO, null);
+    const res = await call(b, 'PATCH', `/api/plantings/${planting.id}`, {
+      cultivar_id: bsCherry.id,
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('a task’s places name each cell’s cultivar, as it’s called now', async () => {
+    const a = await signIn('a@example.com');
+    const cherry = await addCultivar(a, TOMATO, { name: 'Cherry' });
+    const { bed } = await plant(a, 'Veg', TOMATO, cherry.id);
+    await call(a, 'POST', `/api/beds/${bed.id}/plantings`, {
+      row: 0,
+      col: 1,
+      plant_id: TOMATO,
+      planted_date: TODAY,
+    });
+    await call(a, 'PATCH', `/api/cultivars/${cherry.id}`, { name: 'Sungold' });
+
+    const [task] = (await call(a, 'GET', '/api/tasks')).json();
+    expect(task.places).toEqual([
+      {
+        cell_row: 0,
+        cell_col: 0,
+        bed: { id: bed.id, name: 'Veg' },
+        cultivar: { id: cherry.id, name: 'Sungold' },
+      },
+      { cell_row: 0, cell_col: 1, bed: { id: bed.id, name: 'Veg' }, cultivar: null },
+    ]);
   });
 });
 
